@@ -1,0 +1,26 @@
+import 'dart:typed_data';
+import '../models/models.dart';
+
+class Evidence {
+  const Evidence(this.bytes, this.pdf);
+  final Uint8List bytes;
+  final bool pdf;
+}
+
+abstract interface class Repository {
+  Future<Session> login(String username, String password);
+  Future<Workspace> load(Session session);
+  Future<void> execute(
+    Session session,
+    String action,
+    Json input,
+    Evidence? file,
+  );
+  Future<Evidence> evidence(Session session, String key);
+  Future<void> logout(Session session);
+}
+
+abstract interface class Storage {
+  Future<String?> read(String key);
+  Future<void> write(String key, String? value);
+}

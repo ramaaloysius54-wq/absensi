@@ -1,0 +1,96 @@
+name: Build RHRIS Android
+on:
+  push:
+    branches: [main, release]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      appbundle:
+        description: 'Build Android App Bundle as well'
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rhris-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      API_URL: ${{ vars.API_URL }}
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
+            pubspec.lock
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.38.9'
+          channel: stable
+          cache: true
+      - name: Restore Pub packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: rhris-pub-${{ runner.os }}-3.38.9-${{ hashFiles('pubspec.lock') }}
+      - name: Resolve and check
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub -r expanded
+      - name: Prepare Android signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: python3 tool/signing.py
+      - name: Assemble release
+        env:
+          BUNDLE: ${{ inputs.appbundle || false }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ -z "$API_URL" ]]; then
+            echo "::notice::Offline demo with fictional data"
+          elif [[ "$API_URL" != https://* ]]; then
+            echo "::error::API_URL must use HTTPS"
+            exit 1
+          fi
+          args=(--release --no-pub "--dart-define=API_URL=$API_URL" "--build-number=$GITHUB_RUN_NUMBER")
+          flutter build apk "${args[@]}"
+          cp build/app/outputs/flutter-apk/app-release.apk dist/RHRIS-release.apk
+          if [[ "$BUNDLE" == true ]]; then
+            flutter build appbundle "${args[@]}"
+            cp build/app/outputs/bundle/release/app-release.aab dist/RHRIS-release.aab
+          fi
+          cd dist
+          sha256sum RHRIS-release.* > SHA256SUMS
+      - name: Remove signing files
+        if: always()
+        run: rm -f -- android/key.properties "$RUNNER_TEMP/rhris-signing.jks"
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: RHRIS-Android
+          path: dist/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+

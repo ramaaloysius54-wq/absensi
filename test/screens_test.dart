@@ -1,0 +1,141 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:rhris/main.dart';
+import 'package:rhris/shared/widgets/ui.dart';
+import 'package:rhris/shared/mock_data/mock_repository.dart';
+import 'package:rhris/core/router/router.dart';
+import 'support.dart';
+
+const shots = bool.fromEnvironment('CAPTURE');
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await initializeDateFormatting('id_ID');
+    if (shots) {
+      await (FontLoader(
+        'Manrope',
+      )..addFont(rootBundle.load('assets/fonts/Manrope.ttf'))).load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+    }
+  });
+  for (final hr in [false, true]) {
+    testWidgets(
+      '${hr ? 'HRD' : 'Employee'} login, routes, responsive layout and sign-out',
+      (tester) async {
+        final size = Size(shots ? 393 : 320, shots ? 852 : 700);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final prefs = Preferences();
+        final app = AppController(prefs, MockRepository(MemoryVault()));
+        await app.restore();
+        final container = ProviderContainer(
+          overrides: [appProvider.overrideWith((ref) => app)],
+        );
+        final boundary = GlobalKey();
+        Future<void> snap(String name) async {
+          if (!shots) return;
+          await tester.pumpAndSettle();
+          await tester.runAsync(() async {
+            final b =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final img = await b.toImage(pixelRatio: 2);
+            final out = await img.toByteData(format: ui.ImageByteFormat.png);
+            Directory('screenshots').createSync();
+            File(
+              'screenshots/$name.png',
+            ).writeAsBytesSync(out!.buffer.asUint8List());
+            img.dispose();
+          });
+        }
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: RepaintBoundary(key: boundary, child: const Rhris()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Selamat datang'), findsOneWidget);
+        if (!hr) await snap('login');
+        final role = find.text(hr ? 'HRD' : 'Karyawan');
+        await tester.ensureVisible(role);
+        await tester.tap(role);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Masuk'));
+        await tester.tap(find.text('Masuk'));
+        await tester.pumpAndSettle();
+        expect(app.ready, isTrue);
+        expect(app.hr, hr);
+        await snap(hr ? 'hrd' : 'employee');
+        expect(tester.takeException(), isNull);
+        final router = container.read(routerProvider);
+        final routes = hr
+            ? [
+                '/employees',
+                '/employees/new',
+                '/employees/e001',
+                '/shift',
+                '/assign',
+                '/shift/new',
+                '/payroll',
+                '/announcements/new',
+                '/sick',
+                '/history',
+                '/slips',
+                '/profile',
+              ]
+            : [
+                '/punch',
+                '/history',
+                '/shift',
+                '/sick',
+                '/sick/new',
+                '/announcements',
+                '/slips',
+                '/slips/${app.data.slips.first.id}',
+                '/more',
+                '/profile',
+              ];
+        if (hr) {
+          for (int j = 0; j < 5; j++) {
+            await tester.drag(
+              find.byType(ListView).first,
+              const Offset(0, -480),
+            );
+            await tester.pumpAndSettle();
+            if (j == 1) await snap('charts');
+            expect(tester.takeException(), isNull);
+          }
+        }
+        for (final path in routes) {
+          router.go(path);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: path);
+          if (path == '/shift' && !hr) await snap('shift');
+          if (path.startsWith('/slips/')) await snap('slip');
+          if (path == '/payroll') await snap('payroll');
+        }
+        await tester.ensureVisible(find.text('Keluar'));
+        await tester.tap(find.text('Keluar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Keluar').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Selamat datang'), findsOneWidget);
+        expect(prefs.values, isEmpty);
+        expect(app.ready, isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        container.dispose();
+      },
+    );
+  }
+}
