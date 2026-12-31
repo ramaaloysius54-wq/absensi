@@ -16,9 +16,10 @@ void main() {
   setUpAll(() async {
     await initializeDateFormatting('id_ID');
     if (shots) {
-      await (FontLoader(
-        'Manrope',
-      )..addFont(rootBundle.load('assets/fonts/Manrope.ttf'))).load();
+      await (FontLoader('Manrope')
+            ..addFont(rootBundle.load('assets/fonts/Manrope.ttf'))
+            ..addFont(rootBundle.load('assets/fonts/ManropeBold.ttf')))
+          .load();
       await (FontLoader(
         'MaterialIcons',
       )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
@@ -65,6 +66,18 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Selamat datang'), findsOneWidget);
+        if (shots) {
+          await tester.runAsync(() async {
+            await precacheImage(
+              const ResizeImage(
+                AssetImage('assets/images/logo_foreground.png'),
+                width: 192,
+              ),
+              tester.element(find.byType(Brand)),
+            );
+          });
+          await tester.pump();
+        }
         if (!hr) await snap('login');
         final role = find.text(hr ? 'HRD' : 'Karyawan');
         await tester.ensureVisible(role);

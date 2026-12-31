@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../shared/models/models.dart';
@@ -20,7 +20,12 @@ Map<String, int> deductions(Slip s) => {
 
 Future<Uint8List> salaryPdf(Slip s) async {
   require(s.issued.isNotEmpty, 'Slip belum diterbitkan.');
+  final normal = pw.Font.ttf(await rootBundle.load('assets/fonts/Manrope.ttf'));
+  final bold = pw.Font.ttf(
+    await rootBundle.load('assets/fonts/ManropeBold.ttf'),
+  );
   final doc = pw.Document(
+    theme: pw.ThemeData.withFont(base: normal, bold: bold),
     title: 'Slip gaji ${s.nik} ${s.period}',
     author: 'RHRIS',
     compress: true,

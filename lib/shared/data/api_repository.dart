@@ -39,6 +39,7 @@ class ApiRepository implements Repository {
   Workspace? _cached;
   String? _etag;
   Session? _owner;
+  int _readVersion = 0;
   Future<Session> _auth(String action, Json input) async {
     final res = await raw.post<Json>('auth/$action', data: input);
     final s = Session.fromJson(res.data!);
@@ -78,6 +79,7 @@ class ApiRepository implements Repository {
   Future<Workspace> load(Session s) async {
     if (_owner?.id != s.id || _owner?.role != s.role) clear();
     _owner = s;
+    final readVersion = ++_readVersion;
     final r = await dio.get<Json>(
       'workspace',
       options: Options(
@@ -88,6 +90,7 @@ class ApiRepository implements Repository {
     if (!identical(s, _owner)) throw const Problem('Sesi berubah.');
     if (r.statusCode == 304 && _cached != null) return _cached!;
     final value = Workspace.fromJson(r.data!);
+    if (readVersion != _readVersion) return value;
     _cached = value;
     _etag = r.headers.value('etag');
     return value;

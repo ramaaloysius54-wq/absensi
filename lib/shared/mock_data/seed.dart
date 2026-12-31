@@ -57,6 +57,8 @@ Workspace seed(DateTime now) {
     );
   });
   final today = day(now);
+  final sampleDays =
+      wall(today).difference(DateTime.utc(now.year, now.month - 2)).inDays + 1;
   final data = Workspace(
     office: const Office(
       latitude: -6.175392,
@@ -88,7 +90,7 @@ Workspace seed(DateTime now) {
       ),
     );
     final s = shifts.firstWhere((s) => s.id == e.shift);
-    for (int n = 0; n < 95; n++) {
+    for (int n = 0; n < sampleDays; n++) {
       final d = day(now.subtract(Duration(days: n)));
       if ((n > 0 && wall(d).weekday > 5) ||
           n == 0 && (i == 0 || i == 3 || i == 5) ||

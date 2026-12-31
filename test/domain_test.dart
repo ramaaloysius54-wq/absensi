@@ -15,6 +15,7 @@ import 'package:rhris/shared/models/models.dart';
 import 'support.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => initializeDateFormatting('id_ID'));
   final time = DateTime.utc(2026, 11, 11, 8, 20);
   const dayKey = '2026-11-11';
@@ -175,5 +176,85 @@ void main() {
     final morning = calculate(w, e, '2026-11', time);
     final night = calculate(w, e, '2026-11', DateTime.utc(2026, 11, 11, 20));
     expect(night.absent, morning.absent + 1);
+  });
+
+  test(
+    'new employee can log in with their own password via NIK and email',
+    () async {
+      final employee = {
+        ...e.toJson(),
+        'id': 'new-user',
+        'nik': 'EMP099',
+        'email': 'new@rhris.test',
+      };
+      const pass = 'Testing-saja-123';
+      await repo.execute(hr, 'employees/save', {
+        'employee': employee,
+        'password': pass,
+      }, null);
+      expect((await repo.login('EMP099', pass)).id, 'new-user');
+      expect((await repo.login('new@rhris.test', pass)).role, 'employee');
+      await expectLater(repo.login('EMP099', demoPassword), bad);
+      await expectLater(
+        repo.execute(hr, 'employees/save', {
+          'employee': {...employee, 'id': 'other-user'},
+          'password': pass,
+        }, null),
+        bad,
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 90)),
+  );
+  test('reject with notes and resubmit the same period', () async {
+    const body = {'start': dayKey, 'end': dayKey, 'reason': 'Demam'};
+    await repo.execute(emp, 'sick/request', body, proof);
+    final l = (await repo.load(emp)).sick.first;
+    final review = {'id': l.id, 'approve': false, 'note': 'Lampirkan ulang'};
+    await expectLater(
+      repo.execute(hr, 'sick/review', {...review, 'note': ''}, null),
+      bad,
+    );
+    await repo.execute(hr, 'sick/review', review, null);
+    expect((await repo.load(emp)).sick.first.note, 'Lampirkan ulang');
+    await repo.execute(emp, 'sick/request', body, proof);
+    expect((await repo.load(emp)).sick.first.state, 'pending');
+  });
+  test(
+    'period outside sample and future periods cannot be published',
+    () async {
+      expect(ledger(w, '2026-08', time), isEmpty);
+      expect(ledger(w, '2026-12', time), isEmpty);
+      await expectLater(
+        repo.execute(hr, 'payroll/publish', {
+          'period': '2026-08',
+          'adjustments': <String, dynamic>{},
+        }, null),
+        bad,
+      );
+    },
+  );
+  test('roster handles after-midnight checkout against the previous date', () {
+    final eve = DateTime.utc(2026, 11, 11, 22);
+    const s = Shift(
+      id: 'late',
+      name: 'Akhir',
+      start: 22 * 60,
+      end: 6 * 60,
+      grace: 5,
+    );
+    final record = punchIn(e, s, dayKey, eve, 'file');
+    final book = Workspace(
+      office: w.office,
+      employees: [e],
+      shifts: [am, s],
+      roster: [Roster(employee: e.id, date: dayKey, shift: s.id)],
+      attendance: [record],
+      sick: [],
+      notices: [],
+      slips: [],
+    );
+    final next = DateTime.utc(2026, 11, 12, 6, 15);
+    expect(activeDay(book, e, next), dayKey);
+    expect(punchOut(record, next, 'out').overtime, 15);
   });
 }

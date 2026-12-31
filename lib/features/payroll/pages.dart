@@ -128,7 +128,9 @@ class _PayrollState extends ConsumerState<PayrollPage> {
         pad: 20,
       ),
       space,
-      if (list.isEmpty)
+      if (!periodAvailable(w, key, wib()))
+        const Empty('Periode di luar rentang riwayat atau belum dimulai.')
+      else if (list.isEmpty)
         const Empty('Belum ada karyawan untuk periode ini.')
       else if (issued)
         const Section('Slip yang diterbitkan')
@@ -295,7 +297,11 @@ class SlipDetail extends ConsumerWidget {
     if (s == null) {
       return const PageViewBody('Slip gaji', [Empty('Slip tidak ditemukan.')]);
     }
-    final name = 'RHRIS-${s.period}-${s.nik}.pdf';
+    final safeId = '${s.period}-${s.nik}'.replaceAll(
+      RegExp(r'[^A-Za-z0-9_-]'),
+      '_',
+    );
+    final name = 'RHRIS-$safeId.pdf';
     return PageViewBody('Slip gaji', [
       Panel(
         Column(

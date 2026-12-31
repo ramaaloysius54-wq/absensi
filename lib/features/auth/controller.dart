@@ -49,6 +49,7 @@ class AppController extends ChangeNotifier {
   Employee get me => data.people[session!.id]!;
   bool loading = true, busy = false, _reading = false;
   int epoch = 0;
+  int _loadVersion = 0;
   String? message;
   Future<void> _save(Session s) async {
     final request = epoch;
@@ -102,8 +103,9 @@ class AppController extends ChangeNotifier {
   Future<void> _fetch() async {
     final g = epoch;
     final s = session!;
+    final loadVersion = ++_loadVersion;
     final response = await repo.load(s);
-    if (g != epoch) return;
+    if (g != epoch || loadVersion != _loadVersion) return;
     require(
       s.hrd || response.people[s.id]?.active == true,
       'Akun nonaktif atau data belum lengkap.',
@@ -159,6 +161,7 @@ class AppController extends ChangeNotifier {
     message = 'Silakan masuk kembali.';
     try {
       await storage.write(key, null);
+      if (storage is SecureStore) await clearSharedSlips();
     } finally {
       notifyListeners();
     }

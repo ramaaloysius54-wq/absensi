@@ -436,7 +436,7 @@ class Detail extends StatelessWidget {
       children: [
         Expanded(child: Text(name, style: strong ? tileTitle : subtle)),
         const SizedBox(width: 8),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,

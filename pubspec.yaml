@@ -26,18 +26,21 @@ dependencies:
   printing: ^5.14.2
   uuid: ^4.5.2
   shimmer: ^3.0.0
+  flutter_native_splash: ^2.4.7
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
-  flutter_native_splash: ^2.4.7
 flutter:
   uses-material-design: true
   fonts:
     - family: Manrope
       fonts:
         - asset: assets/fonts/Manrope.ttf
+          weight: 400
+        - asset: assets/fonts/ManropeBold.ttf
+          weight: 700
   assets:
     - assets/fonts/OFL.txt
     - assets/images/

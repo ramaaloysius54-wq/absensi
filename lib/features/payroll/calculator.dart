@@ -62,7 +62,18 @@ Slip calculate(
   );
 }
 
+bool periodAvailable(Workspace w, String month, DateTime now) {
+  if (w.slips.any((p) => p.period == month)) return true;
+  if (month.compareTo(period(now)) > 0) return false;
+  if (w.attendance.isEmpty) return true;
+  final earliest = w.attendance
+      .map((a) => a.date)
+      .reduce((a, b) => a.compareTo(b) < 0 ? a : b);
+  return month.compareTo(earliest.substring(0, 7)) >= 0;
+}
+
 List<Slip> ledger(Workspace w, String month, DateTime now) {
+  if (!periodAvailable(w, month, now)) return [];
   final fixed = w.slips.where((s) => s.period == month).toList();
   if (fixed.isNotEmpty) return fixed;
   return [
