@@ -20,6 +20,8 @@
 
 Tangkapan layar dibuat oleh pengujian widget dengan data fiktif. Instalasi awal memiliki tiga shift tanpa akun karyawan.
 
+APK universal memerlukan Android 7.0 (API 24) ke atas pada ARMv7, ARM64 atau x86_64. [Pengujian kompatibilitas](docs/TESTING.md#kompatibilitas-apk-android) menggunakan emulator API 24–37 dengan APK yang sama. Periksa [hasil GitHub Actions](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/android-compatibility.yml) sebelum distribusi.
+
 ## Langkah pertama
 
 1. Ikuti [panduan deploy](docs/DEPLOY.md) untuk menjalankan [API](docs/API.md) dengan database MySQL `hris`. Tanpa domain, kosongkan `API_URL` dan jalankan workflow backend lalu Android. Kedua workflow menggunakan alamat IP yang sama dan sertifikat khusus RHRIS. Pastikan `GET /v1/readyz` berhasil lewat HTTPS.

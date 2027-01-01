@@ -9,7 +9,10 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 export ANDROID_AVD_HOME="$RUNNER_TEMP/rhris-avd"
 mkdir -p "$ANDROID_AVD_HOME"
 name="rhris_api$api"
-image="system-images;android-$api;google_apis;x86_64"
+# Android 17 introduced the explicit .0 suffix for the base SDK image.
+platform=$api
+if (( api >= 37 )); then platform="$api.0"; fi
+image="system-images;android-$platform;google_apis;x86_64"
 echo "Requesting $image"
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   sudo chgrp "$(id -gn)" /dev/kvm
@@ -19,11 +22,13 @@ fi
 # Only consider images matching the requested Android API and architecture.
 if sdkmanager --list >"$RUNNER_TEMP/rhris-images"; then
   for tag in google_apis default google_apis_playstore; do
-    candidate="system-images;android-$api;$tag;x86_64"
-    if grep -Fq "$candidate " "$RUNNER_TEMP/rhris-images"; then
-      image="$candidate"
-      break
-    fi
+    for revision in "$platform" "$api" "$api.0"; do
+      candidate="system-images;android-$revision;$tag;x86_64"
+      if awk -v target="$candidate" '$1==target { found=1 } END {exit !found}' "$RUNNER_TEMP/rhris-images"; then
+        image="$candidate"
+        break 2
+      fi
+    done
   done
 fi
 echo "Using $image"
