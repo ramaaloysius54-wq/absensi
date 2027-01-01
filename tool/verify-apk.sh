@@ -23,10 +23,16 @@ if grep -qE '^package: .* split=|^application-(testOnly|debuggable)' <<<"$badgin
 fi
 LC_ALL=C
 export LC_ALL
-result=$(apksigner verify --verbose --print-certs "$apk")
+# Starting verification at 24 skips JAR signing and reports v1=false even
+# for an APK with a valid v1 signature. Exercise the pre-v2 verifier as well.
+# This only widens the verification range. The APK minimum remains API 24.
+result=$(apksigner verify --min-sdk-version 23 --verbose --print-certs "$apk")
+grep -E '^(Verified using v[123] scheme|Signer #1 certificate SHA-256 digest:)' <<<"$result"
 for scheme in 1 2 3; do
-  grep -E "^Verified using v$scheme scheme .*: true$" <<<"$result"
+  grep -Eq "^Verified using v$scheme scheme .*: true$" <<<"$result" || {
+    echo "::error::APK signature v$scheme could not be verified"
+    exit 1
+  }
 done
-grep '^Signer #1 certificate SHA-256 digest:' <<<"$result"
 apksigner verify --min-sdk-version 33 --max-sdk-version 33 "$apk"
 echo "Verified package, alignment and signatures. $(stat -c %s "$apk") bytes."
