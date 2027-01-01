@@ -24,7 +24,7 @@ jobs:
       mysql:
         image: mysql:8.4
         env:
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_PASSWORD: ephemeral-ci-root-only
           MYSQL_DATABASE: hris
           MYSQL_USER: ci_rhris
           MYSQL_PASSWORD: isolated-ci-only
@@ -86,9 +86,9 @@ jobs:
         id: settings
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME || secrets.VPS_USER || vars.VPS_USERNAME || vars.VPS_USER }}
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
           MYSQL_SERVER_PUBLIC_KEY: ${{ secrets.MYSQL_SERVER_PUBLIC_KEY }}
           MYSQL_SOCKET: ${{ vars.MYSQL_SOCKET }}
           MYSQL_USER: ${{ secrets.MYSQL_USER }}
@@ -143,9 +143,9 @@ jobs:
       - name: Import into containerd and roll out in namespace rhris
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME || secrets.VPS_USER || vars.VPS_USERNAME || vars.VPS_USER }}
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
           MYSQL_HOST: ${{ secrets.MYSQL_HOST }}
           MYSQL_SERVER_PUBLIC_KEY: ${{ secrets.MYSQL_SERVER_PUBLIC_KEY }}
           MYSQL_SOCKET: ${{ vars.MYSQL_SOCKET }}
