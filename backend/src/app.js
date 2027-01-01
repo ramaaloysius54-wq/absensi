@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { readFileSync } from 'node:fs';
 import rateLimit from '@fastify/rate-limit';
 import multipart from '@fastify/multipart';
 import sharp from 'sharp';
@@ -69,11 +70,21 @@ async function readBody(req, kind) {
   return { file, data };
 }
 export async function build(pool, env, now = Date.now) {
+  const tlsDir = env.RHRIS_TLS_DIR || '/run/rhris-tls';
   const api = Fastify({
     logger: false,
     bodyLimit: 256 * 1024,
     requestTimeout: 30000,
-    trustProxy: 1,
+    trustProxy: env.RHRIS_TLS === '1' ? false : 1,
+    ...(env.RHRIS_TLS === '1'
+      ? {
+          https: {
+            minVersion: 'TLSv1.2',
+            cert: readFileSync(tlsDir + '/tls.crt'),
+            key: readFileSync(tlsDir + '/tls.key'),
+          },
+        }
+      : {}),
     genReqId: () => randomUUID(),
   });
   const quota = Number(env.FILE_QUOTA_MB || 2048) * 1024 * 1024;

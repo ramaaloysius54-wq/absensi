@@ -58,6 +58,25 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter analyze --no-pub
           flutter test --no-pub -r expanded
+      - name: Bind APK to authenticated RHRIS IP endpoint
+        if: env.API_URL == '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release')
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME || secrets.VPS_USER || vars.VPS_USERNAME || vars.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$VPS_HOST" || -z "$VPS_USERNAME" || -z "$VPS_PASSWORD" || -z "$SSH_KNOWN_HOSTS" ]]; then
+            echo "::warning::VPS settings incomplete. This build needs a manually supplied trusted HTTPS endpoint."
+            exit 0
+          fi
+          if ! command -v sshpass >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends sshpass
+          fi
+          bash deploy/endpoint.sh
+          echo 'IP endpoint bound to the VPS public certificate.' >> "$GITHUB_STEP_SUMMARY"
       - name: Prepare Android signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -71,13 +90,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [[ -z "$API_URL" ]]; then
+          if [[ -s "$RUNNER_TEMP/rhris-mobile.json" ]]; then
+            endpoint="--dart-define-from-file=$RUNNER_TEMP/rhris-mobile.json"
+          elif [[ -z "$API_URL" ]]; then
+            endpoint="--dart-define=API_URL="
             echo "::notice::Server HTTPS must be configured on initial sign-in"
-          elif [[ "$API_URL" != https://* ]]; then
+          elif [[ "$API_URL" == https://* ]]; then
+            endpoint="--dart-define=API_URL=$API_URL"
+          else
             echo "::error::API_URL must use HTTPS"
             exit 1
           fi
-          args=(--release --no-pub "--dart-define=API_URL=$API_URL" "--build-number=$GITHUB_RUN_NUMBER")
+          args=(--release --no-pub "$endpoint" "--build-number=$GITHUB_RUN_NUMBER")
           flutter build apk "${args[@]}"
           cp build/app/outputs/flutter-apk/app-release.apk dist/RHRIS-release.apk
           if [[ "$BUNDLE" == true ]]; then

@@ -11,6 +11,9 @@ python3 deploy/render.py manifest > "$dir/resources.yaml"
 sed -n '1,/^---$/ { /^---$/!p; }' "$dir/resources.yaml" > "$dir/namespace.yaml"
 cp deploy/remote.sh "$dir/"
 cp image.tar.gz "$dir/"
+if [[ -z "$API_URL" ]]; then
+  bash deploy/endpoint.sh
+fi
 export SSHPASS=$VPS_PASSWORD
 # Remote shell uses a private disposable directory. No password or key in argv.
 tar -C "$dir" -cf - remote.sh commit namespace.yaml resources.yaml runtime.json image.tar.gz |
@@ -32,5 +35,8 @@ if [[ -n "$API_URL" ]]; then
     "${url%/v1}/v1/readyz" | python3 -c "import json,sys; assert json.load(sys.stdin)['status']=='ready'"
   echo 'HTTPS and database readiness verified.' >> "$GITHUB_STEP_SUMMARY"
 else
-  echo 'Pod ready internally. Public API still needs API_URL and TLS.' >> "$GITHUB_STEP_SUMMARY"
+  curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 5 --max-time 10 \
+    --cacert "$RUNNER_TEMP/rhris-public.pem" "https://$VPS_HOST:30443/v1/readyz" | \
+    python3 -c "import json,sys; assert json.load(sys.stdin)['status']=='ready'"
+  echo 'IP HTTPS on port 30443 and database verified.' >> "$GITHUB_STEP_SUMMARY"
 fi

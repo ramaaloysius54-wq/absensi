@@ -24,7 +24,11 @@ kubernetes wait --for=condition=Ready nodes --all --timeout=45s
 space=$(df -Pk /var/lib | awk 'END { print $4 }')
 [[ $space -gt 2097152 ]] || { echo 'Insufficient free space on VPS.'; exit 1; }
 kubernetes apply --server-side --field-manager=rhris-actions -f namespace.yaml
-if grep -q '^kind: Ingress$' resources.yaml; then
+if grep -q '^  type: NodePort$' resources.yaml; then
+  kubernetes -n rhris create secret tls rhris-ip-tls \
+    --cert=/var/lib/rhris/tls/tls.crt --key=/var/lib/rhris/tls/tls.key \
+    --dry-run=client -o yaml | kubernetes apply --server-side --field-manager=rhris-actions -f - >/dev/null
+elif grep -q '^kind: Ingress$' resources.yaml; then
   if grep -q 'cert-manager.io/cluster-issuer:' resources.yaml; then
     issuer=$(awk -F'"' '/cert-manager.io\/cluster-issuer:/ {print $2}' resources.yaml)
     kubernetes get clusterissuer "$issuer" >/dev/null

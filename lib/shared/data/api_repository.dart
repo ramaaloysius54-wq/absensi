@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:dio/io.dart';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
@@ -16,6 +18,21 @@ class ApiRepository implements Repository {
     int Function() generation,
   ) : raw = Dio(options(root)),
       dio = Dio(options(root)) {
+    // Trust the dedicated VPS CA only for the endpoint bound into this build.
+    const anchor = String.fromEnvironment('RHRIS_TRUST');
+    if (anchor.isNotEmpty) {
+      require(
+        Uri.parse(root).origin == Uri.parse(apiBase).origin,
+        'Server tidak sesuai dengan APK.',
+      );
+      final tls = SecurityContext(withTrustedRoots: false)
+        ..setTrustedCertificatesBytes(base64Decode(anchor));
+      for (final client in [raw, dio]) {
+        client.httpClientAdapter = IOHttpClientAdapter(
+          createHttpClient: () => HttpClient(context: tls),
+        );
+      }
+    }
     raw.interceptors.add(
       InterceptorsWrapper(
         onRequest: (r, h) {

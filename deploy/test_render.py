@@ -9,11 +9,14 @@ ENV = dict(GITHUB_SHA="a"*40, GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2",
 
 
 class ReleaseTest(unittest.TestCase):
-    def test_only_internal_without_host(self):
+    def test_https_on_ip_without_domain(self):
         docs = list(yaml.safe_load_all(render.manifest(ENV)))
         self.assertEqual([d["kind"] for d in docs], ["Namespace", "Deployment", "Service"])
-        self.assertEqual(docs[-1]["spec"]["type"], "ClusterIP")
+        self.assertEqual(docs[-1]["spec"]["type"], "NodePort")
+        self.assertEqual(docs[-1]["spec"]["ports"][0]["nodePort"], 30443)
+        self.assertIn("RHRIS_TLS", render.runtime(ENV)["data"])
         pod = docs[1]["spec"]["template"]["spec"]
+        self.assertEqual(pod["containers"][0]["readinessProbe"]["httpGet"]["scheme"],"HTTPS")
         self.assertFalse(pod["automountServiceAccountToken"])
         self.assertEqual(pod["containers"][0]["image"], "localhost/rhris-api:" + ENV["GITHUB_SHA"])
         self.assertNotIn(ENV["HRD_REGISTER_CODE"], str(docs))
@@ -30,6 +33,8 @@ class ReleaseTest(unittest.TestCase):
 
     def test_ingress_tls(self):
         docs = list(yaml.safe_load_all(render.manifest(dict(ENV, API_URL="https://hr.example.org/v1", CLUSTER_ISSUER="acme"))))
+        self.assertEqual(docs[-2]["spec"]["type"], "ClusterIP")
+        self.assertNotIn("RHRIS_TLS",render.runtime(dict(ENV, API_URL="https://hr.example.org"))["data"])
         ing = docs[-1]
         self.assertEqual(ing["kind"], "Ingress")
         self.assertEqual(ing["spec"]["tls"][0]["hosts"], ["hr.example.org"])

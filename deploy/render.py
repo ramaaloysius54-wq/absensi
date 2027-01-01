@@ -1,5 +1,6 @@
 """Render the release manifest and a separate Secret stream for kubectl."""
 import base64
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -51,11 +52,21 @@ def manifest(env):
     revision = valid(env["GITHUB_RUN_ID"] + "-" + env["GITHUB_RUN_ATTEMPT"], r"\d+-\d+", "run")
     base = (ROOT / "k8s/rhris.yaml").read_text().replace("__SHA__", sha).replace("__REVISION__", revision)
     socket = socket_name(env)
+    mounts, volumes = [], []
     if socket:
         folder = str(Path(socket).parent)
-        base = base.replace("# SOCKET_VOLUME", f'volumes: [{{name: mysqld, hostPath: {{path: "{folder}", type: Directory}}}}]')
-        base = base.replace("# SOCKET_MOUNT", f'volumeMounts: [{{name: mysqld, mountPath: "{folder}", readOnly: true}}]')
+        volumes.append({"name":"mysqld", "hostPath":{"path":folder, "type":"Directory"}})
+        mounts.append({"name":"mysqld", "mountPath":folder, "readOnly":True})
     host = domain(env)
+    if not host:
+        volumes.append({"name":"tls", "secret":{"secretName":"rhris-ip-tls","defaultMode":288}})
+        mounts.append({"name":"tls","mountPath":"/run/rhris-tls","readOnly":True})
+        base = base.replace("type: ClusterIP", "type: NodePort\n  externalTrafficPolicy: Local")
+        base = base.replace("{name: http, port: 80, targetPort: http}", "{name: https, port: 443, targetPort: http, nodePort: 30443}")
+        base = base.replace(", port: http}", ", port: http, scheme: HTTPS}")
+    if volumes:
+        base = base.replace("# SOCKET_VOLUME", "volumes: " + json.dumps(volumes))
+        base = base.replace("# SOCKET_MOUNT", "volumeMounts: " + json.dumps(mounts))
     if not host:
         return base
     ing = (ROOT / "k8s/ingress.yaml").read_text().replace("__DOMAIN__", host)
@@ -69,6 +80,12 @@ def runtime(env):
     values = {key: env[key] for key in ("MYSQL_USER", "MYSQL_PASSWORD", "HRD_REGISTER_CODE")}
     if not 24 <= len(values["HRD_REGISTER_CODE"]) <= 128 or values["HRD_REGISTER_CODE"].strip() != values["HRD_REGISTER_CODE"]:
         raise SystemExit("HRD_REGISTER_CODE must be 24-128 characters without surrounding spaces")
+    if not domain(env):
+        try:
+            ipaddress.IPv4Address(env["VPS_HOST"])
+        except ValueError as error:
+            raise SystemExit("IP mode requires a numeric VPS_HOST IPv4 address") from error
+        values["RHRIS_TLS"]="1"
     values.update(MYSQL_HOST=env.get("MYSQL_HOST") or env["VPS_HOST"],
                   MYSQL_PORT=number(env, "MYSQL_PORT", "3306", 1, 65535),
                   FILE_QUOTA_MB=number(env, "FILE_QUOTA_MB", "2048", 2, 1048576))
@@ -96,7 +113,7 @@ def main(env):
             valid(env["VPS_HOST"], r"[a-zA-Z0-9][a-zA-Z0-9.-]*", "VPS_HOST")
             status = "Deployment configured."
         if not domain(env):
-            status += " No API_URL variable. No new public Ingress will be applied."
+            status += " IP mode on HTTPS port 30443. No domain required."
         print(status)
         with open(env["GITHUB_STEP_SUMMARY"], "a") as output:
             print(status, file=output)

@@ -53,6 +53,8 @@ jobs:
           python3 deploy/render.py manifest > "$RUNNER_TEMP/rhris.yaml"
           bash -n deploy/upload.sh
           bash -n deploy/remote.sh
+          bash -n deploy/endpoint.sh
+          bash -n deploy/tls.sh
       - name: Pin the test database public key
         env:
           DB_CONTAINER: ${{ job.services.mysql.id }}
@@ -74,12 +76,18 @@ jobs:
           set -euo pipefail
           image="localhost/rhris-api:$GITHUB_SHA"
           docker build --pull --tag "$image" backend
+          sed 's|^dir=/var/lib/rhris/tls$|dir="$RUNNER_TEMP/test-tls"|' deploy/tls.sh > "$RUNNER_TEMP/test-issue.sh"
+          bash "$RUNNER_TEMP/test-issue.sh" 127.0.0.1 > "$RUNNER_TEMP/test-ca.pem"
+          mkdir "$RUNNER_TEMP/test-mount"
+          cp "$RUNNER_TEMP"/test-tls/tls.{key,crt} "$RUNNER_TEMP/test-mount/"
+          sudo chown -R 1000:1000 "$RUNNER_TEMP/test-mount"
           docker run -d --name rhris-check --read-only --cap-drop ALL --memory 384m --network host \
+            -v "$RUNNER_TEMP/test-mount:/run/rhris-tls:ro" -e RHRIS_TLS=1 \
             -e MYSQL_SERVER_PUBLIC_KEY="$(cat "$RUNNER_TEMP/mysql-public.pem")" \
             -e MYSQL_HOST=127.0.0.1 -e MYSQL_USER=ci_rhris -e MYSQL_PASSWORD=isolated-ci-only \
             -e HRD_REGISTER_CODE="$(openssl rand -hex 32)" "$image"
           trap 'docker rm -f rhris-check >/dev/null' EXIT
-          curl -fsS --retry-connrefused --retry 10 --retry-delay 2 --max-time 8 http://127.0.0.1:8080/readyz |
+          curl -fsS --retry-connrefused --retry 10 --retry-delay 2 --max-time 8 --cacert "$RUNNER_TEMP/test-ca.pem" https://127.0.0.1:8080/readyz |
             python3 -c "import sys,json; assert json.load(sys.stdin)['status']=='ready'"
           test "$(docker exec rhris-check id -u)" = 1000
       - name: Check production settings
