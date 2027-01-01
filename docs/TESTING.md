@@ -47,3 +47,11 @@ Workflow memeriksa sertifikat dengan IP SAN dari CA uji dan menjalankan containe
 4. Kirim bukti sakit JPEG dan PDF. HRD memeriksa pratinjau serta memberi keputusan. Segarkan data karyawan kedua dan pastikan bukti maupun KPI milik karyawan pertama tidak muncul.
 5. Cek perubahan periode, pencarian, CSV, slip PDF dan menu berbagi dengan aplikasi Android lain. Cocokkan perhitungan dengan kebijakan penggajian perusahaan sebelum menyetujui slip.
 6. Periksa restart pod, koneksi MySQL, masa berlaku sertifikat, ruang tersisa, dan uji pemulihan cadangan di lingkungan terpisah.
+
+## Verifikasi APK Android 13
+
+Untuk versi 2.0.1, APK universal menggunakan pustaka native terkompresi. Instalasi mengekstrak pustaka untuk arsitektur perangkat. Paket produksi tetap memakai ID `com.rhris.app`. GitHub Actions memeriksa checksum, isi ZIP, arsitektur ARM64, ARMv7 dan x86_64, alignment, serta tanda tangan v1, v2 dan v3 sebelum mengunggah artefak. Kunci debug otomatis tetap bersifat sementara. Untuk pembaruan berkelanjutan, siapkan [keystore tetap](SIGNING.md).
+
+Workflow menggunakan emulator x86_64 Android 13 yang kosong di runner. Proses menginstal APK, membuka layar masuk, memeriksa teks Flutter dan memasang ulang file yang sama. Pengujian tidak membuat akun HRD atau mengirim data ke API. Verifikasi kamera dan lokasi masih memerlukan perangkat fisik.
+
+Jika pertama kali memasang lewat HP, unduh seluruh file. Ekstrak ZIP dengan pengelola berkas, lalu buka APK di folder hasil ekstraksi. Jangan mengubah ekstensi ZIP menjadi APK. Bandingkan ukuran unduhan dengan ukuran yang tercantum atau periksa `SHA256SUMS` di artefak. Jika Android masih menolak paket, catat pesan lengkap dari pemasang dan ukuran APK. Untuk perangkat uji yang memang terhubung ke ADB, jalankan `adb install --no-streaming RHRIS-release.apk` di folder APK untuk melihat kode kegagalannya. Hindari menghapus aplikasi atau data sebelum memastikan penyebabnya.

@@ -30,6 +30,16 @@ android {
             keyAlias = keys.getProperty("keyAlias")
             keyPassword = keys.getProperty("keyPassword")
         }
+        // Also sign the fallback APK for installers that read the JAR signature.
+        configureEach {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+    packaging {
+        // A single, smaller APK for direct download. Android extracts the device ABI.
+        jniLibs.useLegacyPackaging = true
     }
     buildTypes {
         release {

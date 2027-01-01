@@ -113,6 +113,11 @@ jobs:
       - name: Remove signing files
         if: always()
         run: rm -f -- android/key.properties "$RUNNER_TEMP/rhris-signing.jks"
+      - name: Verify APK integrity, signatures, ABI and alignment
+        run: bash tool/verify-apk.sh dist/RHRIS-release.apk
+      - name: Install and open the release on a clean Android 13 emulator
+        timeout-minutes: 14
+        run: bash tool/install-apk.sh dist/RHRIS-release.apk
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
