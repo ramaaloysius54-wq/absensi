@@ -2,22 +2,45 @@
 # Only a disposable GitHub-hosted runner and an empty, explicitly addressed AVD.
 set -euo pipefail
 apk=$(realpath "${1:?Expected an APK}")
+api=${2:-33}
+[[ "$api" =~ ^(2[4-9]|3[0-7])$ ]] || { echo 'Expected an API from 24 to 37'; exit 1; }
 : "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export ANDROID_AVD_HOME="$RUNNER_TEMP/rhris-avd"
 mkdir -p "$ANDROID_AVD_HOME"
-image='system-images;android-33;google_apis;x86_64'
+name="rhris_api$api"
+image="system-images;android-$api;google_apis;x86_64"
+echo "Requesting $image"
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   sudo chgrp "$(id -gn)" /dev/kvm
   sudo chmod g+rw /dev/kvm
 fi
-sdkmanager --install 'emulator' 'platform-tools' "$image" >"$RUNNER_TEMP/rhris-sdk.log" || {
-  tail -20 "$RUNNER_TEMP/rhris-sdk.log"
-  exit 1
-}
-echo no | avdmanager create avd -n rhris_api33 -k "$image" --device pixel_4 --force
+# Prefer Google APIs. Some releases are distributed only with AOSP or Play.
+# Only consider images matching the requested Android API and architecture.
+if sdkmanager --list >"$RUNNER_TEMP/rhris-images"; then
+  for tag in google_apis default google_apis_playstore; do
+    candidate="system-images;android-$api;$tag;x86_64"
+    if grep -Fq "$candidate " "$RUNNER_TEMP/rhris-images"; then
+      image="$candidate"
+      break
+    fi
+  done
+fi
+echo "Using $image"
+for attempt in 1 2 3; do
+  if sdkmanager --install 'emulator' 'platform-tools' "$image" >"$RUNNER_TEMP/rhris-sdk.log"; then
+    break
+  fi
+  tail -c 1200 "$RUNNER_TEMP/rhris-sdk.log"
+  if [[ "$attempt" == 3 ]]; then
+    echo "::error::SDK download failed for $image"
+    exit 1
+  fi
+  sleep 6
+done
+echo no | avdmanager create avd -n "$name" -k "$image" --device pixel_4 --force
 adb start-server
-emulator -avd rhris_api33 -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
+emulator -avd "$name" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
   -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory 2048 \
   >"$RUNNER_TEMP/rhris-emulator.log" 2>&1 &
 pid=$!
@@ -36,15 +59,18 @@ for _ in $(seq 1 120); do
   [[ "$boot" == 1 ]] && break
   sleep 2
 done
-[[ "$boot" == 1 ]]
-[[ $("${device[@]}" shell getprop ro.build.version.sdk) == 33 ]]
+[[ "$boot" == 1 ]] || { echo "::error::API $api did not boot"; exit 1; }
+actual=$("${device[@]}" shell getprop ro.build.version.sdk)
+release=$("${device[@]}" shell getprop ro.build.version.release)
+[[ "$actual" == "$api" ]] || { echo "::error::Expected API $api, got $actual"; exit 1; }
+echo "Booted Android $release (API $actual)"
 "${device[@]}" shell input keyevent 82
 package=com.rhris.app
 if "${device[@]}" shell pm list packages "$package" | grep -Fxq "package:$package"; then
   echo 'Expected an emulator without RHRIS installed.'
   exit 1
 fi
-echo "Installing $(sha256sum "$apk" | cut -d ' ' -f1) on Android 13"
+echo "Installing $(sha256sum "$apk" | cut -d ' ' -f1) on Android $release (API $actual)"
 "${device[@]}" install --no-streaming "$apk"
 "${device[@]}" shell pm path "$package" | grep -F '/base.apk'
 "${device[@]}" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/rhris-launch.log"
@@ -52,16 +78,16 @@ grep -q 'Status: ok' "$RUNNER_TEMP/rhris-launch.log"
 # Wait for Flutter to paint the login screen, beyond the native splash.
 for _ in $(seq 1 12); do
   sleep 2
-  "${device[@]}" shell pidof "$package" >/dev/null
+  "${device[@]}" shell pidof "$package" >/dev/null || { echo "::error::RHRIS stopped on API $api"; exit 1; }
   timeout 12 "${device[@]}" shell uiautomator dump /sdcard/rhris.xml >/dev/null || continue
   ui=$("${device[@]}" exec-out cat /sdcard/rhris.xml)
   if grep -Eq 'Selamat datang|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$ui"; then
-    echo 'Android 13 fresh install and Flutter login screen verified.'
+    echo "Android $release API $api fresh install and Flutter login screen verified."
     "${device[@]}" install -r --no-streaming "$apk"
     (cd "$(dirname "$apk")" && sha256sum -c SHA256SUMS)
-    echo 'Android 13 · Clean installation, login screen and reinstallation passed.' >> "$GITHUB_STEP_SUMMARY"
+    echo "Android $release · API $api · Clean installation, login screen and reinstallation passed." >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
 done
-echo '::error::The login screen did not appear in the Android 13 accessibility tree.'
+echo '::error::The login screen did not appear in the accessibility tree.'
 exit 1

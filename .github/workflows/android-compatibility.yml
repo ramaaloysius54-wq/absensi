@@ -1,0 +1,94 @@
+name: RHRIS Android compatibility
+on:
+  # Changes to the test harness exercise the last successful APK, preserving
+  # its signature and version. App builds call the same tests with their run ID.
+  push:
+    branches: [main, release]
+    paths:
+      - '.github/workflows/android-compatibility.yml'
+      - '.github/workflows/build-android.yml'
+      - 'tool/install-apk.sh'
+      - 'tool/verify-apk.sh'
+      - 'tool/check-native.py'
+  workflow_call:
+    inputs:
+      apk_run:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      apk_run:
+        description: Android build run ID (blank for latest successful build)
+        type: string
+        required: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    name: Verify the signed universal APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      run: ${{ steps.file.outputs.run }}
+      sha: ${{ steps.file.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select a trusted build from this branch
+        id: file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTED: ${{ inputs.apk_run }}
+        run: |
+          set -euo pipefail
+          run="$SELECTED"
+          if [[ -z "$run" ]]; then
+            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow build-android.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          [[ "$run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::Build RHRIS Android first.'; exit 1; }
+          meta=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
+          jq -e --arg ref "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" --arg current "$GITHUB_RUN_ID" '
+            .head_repository.full_name == $repo and .head_branch == $ref and
+            .path == ".github/workflows/build-android.yml" and
+            (.event == "push" or .event == "workflow_dispatch") and
+            (.conclusion == "success" or (.id | tostring) == $current)
+          ' <<<"$meta" > /dev/null
+          number=$(jq -r .run_number <<<"$meta")
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n RHRIS-Android -D dist
+          sha=$(sha256sum dist/RHRIS-release.apk | cut -d' ' -f1)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Testing Android build #$number · $sha"
+          echo "APK from [build #$number]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run) · SHA-256 $sha" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the downloaded artifact and supported SDK range
+        env:
+          APK_BUILD_NUMBER: ${{ steps.file.outputs.number }}
+        run: bash tool/verify-apk.sh dist/RHRIS-release.apk
+  install:
+    name: Install and launch · API ${{ matrix.api }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        api: [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch exactly the APK that passed verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.verify.outputs.run }}
+          SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n RHRIS-Android -D dist
+          echo "$SHA  dist/RHRIS-release.apk" | sha256sum -c -
+      - name: Boot a new emulator, install, check login and reinstall
+        run: bash tool/install-apk.sh dist/RHRIS-release.apk ${{ matrix.api }}
