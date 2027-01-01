@@ -1,0 +1,146 @@
+name: RHRIS API · MySQL & Kubernetes
+on:
+  push:
+    branches: [main, release]
+    paths:
+      - 'backend/**'
+      - 'k8s/**'
+      - 'deploy/**'
+      - '.github/workflows/backend-production.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhris-backend-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    name: Test MySQL and build API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      enabled: ${{ steps.settings.outputs.enabled }}
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: hris
+          MYSQL_USER: ci_rhris
+          MYSQL_PASSWORD: isolated-ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Validate deployment templates
+        env:
+          API_URL: ${{ vars.API_URL }}
+          CLUSTER_ISSUER: ${{ vars.CLUSTER_ISSUER }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet PyYAML==6.0.3
+          python3 deploy/test_render.py
+          python3 deploy/render.py manifest > "$RUNNER_TEMP/rhris.yaml"
+          bash -n deploy/upload.sh
+          bash -n deploy/remote.sh
+      - name: Test API against disposable MySQL
+        working-directory: backend
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: ci_rhris
+          MYSQL_PASSWORD: isolated-ci-only
+        run: |
+          npm ci --no-fund --no-audit
+          npm test
+      - name: Build and check the non-root container
+        run: |
+          set -euo pipefail
+          image="localhost/rhris-api:$GITHUB_SHA"
+          docker build --pull --tag "$image" backend
+          docker run -d --name rhris-check --read-only --cap-drop ALL --memory 384m --network host \
+            -e MYSQL_HOST=127.0.0.1 -e MYSQL_USER=ci_rhris -e MYSQL_PASSWORD=isolated-ci-only \
+            -e HRD_REGISTER_CODE="$(openssl rand -hex 32)" "$image"
+          trap 'docker rm -f rhris-check >/dev/null' EXIT
+          curl -fsS --retry-connrefused --retry 10 --retry-delay 2 --max-time 8 http://127.0.0.1:8080/readyz |
+            python3 -c "import sys,json; assert json.load(sys.stdin)['status']=='ready'"
+          test "$(docker exec rhris-check id -u)" = 1000
+      - name: Check production settings
+        id: settings
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_PORT: ${{ vars.MYSQL_PORT }}
+          FILE_QUOTA_MB: ${{ vars.FILE_QUOTA_MB }}
+          HRD_REGISTER_CODE: ${{ secrets.HRD_REGISTER_CODE }}
+          API_URL: ${{ vars.API_URL }}
+        run: python3 deploy/render.py check
+      - name: Save deployable image
+        if: steps.settings.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          docker save "localhost/rhris-api:$GITHUB_SHA" | gzip -1 > image.tar.gz
+          sha256sum image.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.settings.outputs.enabled == 'true'
+        with:
+          name: rhris-api-${{ github.sha }}
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            image.tar.gz
+            SHA256SUMS
+
+  deploy:
+    name: Deploy API to VPS
+    needs: verify
+    if: needs.verify.outputs.enabled == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch verified image from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name "rhris-api-$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sshpass
+      - name: Import into containerd and roll out in namespace rhris
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          MYSQL_HOST: ${{ secrets.MYSQL_HOST }}
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_CA: ${{ secrets.MYSQL_CA }}
+          MYSQL_PORT: ${{ vars.MYSQL_PORT }}
+          FILE_QUOTA_MB: ${{ vars.FILE_QUOTA_MB }}
+          HRD_REGISTER_CODE: ${{ secrets.HRD_REGISTER_CODE }}
+          API_URL: ${{ vars.API_URL }}
+          CLUSTER_ISSUER: ${{ vars.CLUSTER_ISSUER }}
+        run: bash deploy/upload.sh

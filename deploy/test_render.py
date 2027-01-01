@@ -1,0 +1,43 @@
+import unittest
+import base64
+import yaml
+import render
+
+ENV = dict(GITHUB_SHA="a"*40, GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2",
+           VPS_HOST="192.0.2.1", MYSQL_PASSWORD="test #\nonly", MYSQL_USER="api",
+           HRD_REGISTER_CODE="x"*32)
+
+
+class ReleaseTest(unittest.TestCase):
+    def test_only_internal_without_host(self):
+        docs = list(yaml.safe_load_all(render.manifest(ENV)))
+        self.assertEqual([d["kind"] for d in docs], ["Namespace", "Deployment", "Service"])
+        self.assertEqual(docs[-1]["spec"]["type"], "ClusterIP")
+        pod = docs[1]["spec"]["template"]["spec"]
+        self.assertFalse(pod["automountServiceAccountToken"])
+        self.assertEqual(pod["containers"][0]["image"], "localhost/rhris-api:" + ENV["GITHUB_SHA"])
+        self.assertNotIn(ENV["HRD_REGISTER_CODE"], str(docs))
+
+    def test_ingress_tls(self):
+        docs = list(yaml.safe_load_all(render.manifest(dict(ENV, API_URL="https://hr.example.org/v1", CLUSTER_ISSUER="acme"))))
+        ing = docs[-1]
+        self.assertEqual(ing["kind"], "Ingress")
+        self.assertEqual(ing["spec"]["tls"][0]["hosts"], ["hr.example.org"])
+        self.assertEqual(ing["metadata"]["annotations"]["cert-manager.io/cluster-issuer"], "acme")
+        self.assertEqual(ing["spec"]["rules"][0]["http"]["paths"][0]["path"], "/v1")
+
+    def test_configuration(self):
+        for url in ["http://hr.example.org", "https://x@hr.example.org", "https://hr.example.org/api", "https://hr.example.org/#data"]:
+            with self.assertRaises(SystemExit):
+                render.domain(dict(ENV, API_URL=url))
+        for host in ["", "db.internal"]:
+            obj = render.runtime(dict(ENV, MYSQL_HOST=host))
+            data = {k:base64.b64decode(v).decode() for k,v in obj["data"].items()}
+            self.assertEqual(data["MYSQL_HOST"], host or ENV["VPS_HOST"])
+            self.assertEqual(data["MYSQL_PASSWORD"], ENV["MYSQL_PASSWORD"])
+            self.assertEqual(data["MYSQL_PORT"], "3306")
+            self.assertNotIn("VPS_PASSWORD", data)
+
+
+if __name__ == "__main__":
+    unittest.main()

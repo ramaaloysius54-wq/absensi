@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rhris-api
+  namespace: rhris
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # ISSUER_ANNOTATION
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: ["__DOMAIN__"]
+      secretName: rhris-tls
+  rules:
+    - host: "__DOMAIN__"
+      http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: rhris-api
+                port:
+                  number: 80
