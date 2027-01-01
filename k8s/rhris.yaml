@@ -36,10 +36,12 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # SOCKET_VOLUME
       containers:
         - name: api
           image: localhost/rhris-api:__SHA__
           imagePullPolicy: Never
+          # SOCKET_MOUNT
           envFrom:
             - secretRef:
                 name: rhris-runtime

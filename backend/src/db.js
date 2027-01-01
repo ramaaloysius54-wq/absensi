@@ -5,6 +5,8 @@ export function connect(env) {
   if (!env.MYSQL_HOST || !env.MYSQL_USER) throw Error('MySQL configuration required');
   return mysql.createPool({
     host: env.MYSQL_HOST,
+    socketPath: env.MYSQL_SOCKET || undefined,
+    serverPublicKey: env.MYSQL_SERVER_PUBLIC_KEY || undefined,
     user: env.MYSQL_USER,
     password: env.MYSQL_PASSWORD,
     database: 'hris',

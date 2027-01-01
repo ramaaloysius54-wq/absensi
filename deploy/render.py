@@ -35,10 +35,26 @@ def number(env, name, default, low, high):
     return raw
 
 
+def socket_name(env):
+    path = env.get("MYSQL_SOCKET")
+    if path:
+        return valid(path, r"/(?:var/)?run/mysqld/[a-zA-Z0-9_-]+\.sock", "MYSQL_SOCKET")
+    if env.get("MYSQL_CA") or env.get("MYSQL_SERVER_PUBLIC_KEY"):
+        return ""
+    if env.get("MYSQL_HOST"):
+        raise SystemExit("A MySQL network connection requires MYSQL_CA or MYSQL_SERVER_PUBLIC_KEY")
+    return "/run/mysqld/mysqld.sock"
+
+
 def manifest(env):
     sha = valid(env["GITHUB_SHA"], r"[a-f0-9]{40}", "GITHUB_SHA")
     revision = valid(env["GITHUB_RUN_ID"] + "-" + env["GITHUB_RUN_ATTEMPT"], r"\d+-\d+", "run")
     base = (ROOT / "k8s/rhris.yaml").read_text().replace("__SHA__", sha).replace("__REVISION__", revision)
+    socket = socket_name(env)
+    if socket:
+        folder = str(Path(socket).parent)
+        base = base.replace("# SOCKET_VOLUME", f'volumes: [{{name: mysqld, hostPath: {{path: "{folder}", type: Directory}}}}]')
+        base = base.replace("# SOCKET_MOUNT", f'volumeMounts: [{{name: mysqld, mountPath: "{folder}", readOnly: true}}]')
     host = domain(env)
     if not host:
         return base
@@ -56,7 +72,12 @@ def runtime(env):
     values.update(MYSQL_HOST=env.get("MYSQL_HOST") or env["VPS_HOST"],
                   MYSQL_PORT=number(env, "MYSQL_PORT", "3306", 1, 65535),
                   FILE_QUOTA_MB=number(env, "FILE_QUOTA_MB", "2048", 2, 1048576))
-    if env.get("MYSQL_CA"):
+    socket = socket_name(env)
+    if socket:
+        values["MYSQL_SOCKET"] = socket
+    elif env.get("MYSQL_SERVER_PUBLIC_KEY"):
+        values["MYSQL_SERVER_PUBLIC_KEY"] = env["MYSQL_SERVER_PUBLIC_KEY"]
+    if not socket and env.get("MYSQL_CA"):
         values["MYSQL_CA"] = env["MYSQL_CA"]
     return {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
             "metadata": {"name": "rhris-runtime", "namespace": "rhris"},

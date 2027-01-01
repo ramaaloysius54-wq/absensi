@@ -18,6 +18,16 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(pod["containers"][0]["image"], "localhost/rhris-api:" + ENV["GITHUB_SHA"])
         self.assertNotIn(ENV["HRD_REGISTER_CODE"], str(docs))
 
+    def test_socket_when_mysql_local(self):
+        doc = list(yaml.safe_load_all(render.manifest(ENV)))[1]
+        self.assertTrue(doc["spec"]["template"]["spec"]["containers"][0]["volumeMounts"][0]["readOnly"])
+        self.assertIn("MYSQL_SOCKET", render.runtime(ENV)["data"])
+        tcp = dict(ENV, MYSQL_CA="trusted-ca")
+        self.assertNotIn("MYSQL_SOCKET", render.runtime(tcp)["data"])
+        self.assertNotIn("hostPath", render.manifest(tcp))
+        with self.assertRaises(SystemExit):
+            render.runtime(dict(ENV, MYSQL_HOST="db.internal"))
+
     def test_ingress_tls(self):
         docs = list(yaml.safe_load_all(render.manifest(dict(ENV, API_URL="https://hr.example.org/v1", CLUSTER_ISSUER="acme"))))
         ing = docs[-1]
@@ -31,7 +41,7 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 render.domain(dict(ENV, API_URL=url))
         for host in ["", "db.internal"]:
-            obj = render.runtime(dict(ENV, MYSQL_HOST=host))
+            obj = render.runtime(dict(ENV, MYSQL_HOST=host, MYSQL_CA="ca"))
             data = {k:base64.b64decode(v).decode() for k,v in obj["data"].items()}
             self.assertEqual(data["MYSQL_HOST"], host or ENV["VPS_HOST"])
             self.assertEqual(data["MYSQL_PASSWORD"], ENV["MYSQL_PASSWORD"])

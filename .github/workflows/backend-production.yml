@@ -53,6 +53,13 @@ jobs:
           python3 deploy/render.py manifest > "$RUNNER_TEMP/rhris.yaml"
           bash -n deploy/upload.sh
           bash -n deploy/remote.sh
+      - name: Pin the test database public key
+        env:
+          DB_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          docker cp "$DB_CONTAINER:/var/lib/mysql/public_key.pem" "$RUNNER_TEMP/mysql-raw.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/mysql-raw.pem" -pubout -out "$RUNNER_TEMP/mysql-public.pem"
       - name: Test API against disposable MySQL
         working-directory: backend
         env:
@@ -61,13 +68,14 @@ jobs:
           MYSQL_PASSWORD: isolated-ci-only
         run: |
           npm ci --no-fund --no-audit
-          npm test
+          MYSQL_SERVER_PUBLIC_KEY="$(cat "$RUNNER_TEMP/mysql-public.pem")" npm test
       - name: Build and check the non-root container
         run: |
           set -euo pipefail
           image="localhost/rhris-api:$GITHUB_SHA"
           docker build --pull --tag "$image" backend
           docker run -d --name rhris-check --read-only --cap-drop ALL --memory 384m --network host \
+            -e MYSQL_SERVER_PUBLIC_KEY="$(cat "$RUNNER_TEMP/mysql-public.pem")" \
             -e MYSQL_HOST=127.0.0.1 -e MYSQL_USER=ci_rhris -e MYSQL_PASSWORD=isolated-ci-only \
             -e HRD_REGISTER_CODE="$(openssl rand -hex 32)" "$image"
           trap 'docker rm -f rhris-check >/dev/null' EXIT
@@ -81,8 +89,12 @@ jobs:
           VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          MYSQL_SERVER_PUBLIC_KEY: ${{ secrets.MYSQL_SERVER_PUBLIC_KEY }}
+          MYSQL_SOCKET: ${{ vars.MYSQL_SOCKET }}
           MYSQL_USER: ${{ secrets.MYSQL_USER }}
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_CA: ${{ secrets.MYSQL_CA }}
+          MYSQL_HOST: ${{ secrets.MYSQL_HOST }}
           MYSQL_PORT: ${{ vars.MYSQL_PORT }}
           FILE_QUOTA_MB: ${{ vars.FILE_QUOTA_MB }}
           HRD_REGISTER_CODE: ${{ secrets.HRD_REGISTER_CODE }}
@@ -135,6 +147,8 @@ jobs:
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           MYSQL_HOST: ${{ secrets.MYSQL_HOST }}
+          MYSQL_SERVER_PUBLIC_KEY: ${{ secrets.MYSQL_SERVER_PUBLIC_KEY }}
+          MYSQL_SOCKET: ${{ vars.MYSQL_SOCKET }}
           MYSQL_USER: ${{ secrets.MYSQL_USER }}
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_CA: ${{ secrets.MYSQL_CA }}
