@@ -64,7 +64,7 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USERNAME: ${{ secrets.VPS_USERNAME || secrets.VPS_USER || vars.VPS_USERNAME || vars.VPS_USER }}
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOST || secrets.SSH_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           if [[ -z "$VPS_HOST" || -z "$VPS_USERNAME" || -z "$VPS_PASSWORD" || -z "$SSH_KNOWN_HOSTS" ]]; then

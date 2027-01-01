@@ -44,7 +44,14 @@ containerd images ls -q | grep -Fx "$image" >/dev/null
 kubernetes apply --server-side --field-manager=rhris-actions -f runtime.json >/dev/null
 rm -f runtime.json
 kubernetes apply --server-side --field-manager=rhris-actions -f resources.yaml
-kubernetes -n rhris rollout status deployment/rhris-api --timeout=210s
+if ! kubernetes -n rhris rollout status deployment/rhris-api --timeout=210s; then
+  kubernetes -n rhris get pods -l app.kubernetes.io/name=rhris-api \
+    -o 'custom-columns=NAME:.metadata.name,PHASE:.status.phase,READY:.status.containerStatuses[*].ready,REASON:.status.containerStatuses[*].state.waiting.reason'
+  # Limit diagnostics to fixed startup codes. Do not dump environment or logs.
+  kubernetes -n rhris logs -l app.kubernetes.io/name=rhris-api -c api --tail=5 2>/dev/null | \
+    grep -E '^API startup failed [A-Z_0-9]+$' || true
+  exit 1
+fi
 deployed=$(kubernetes -n rhris get deployment rhris-api -o jsonpath='{.spec.template.spec.containers[0].image}')
 [[ "$deployed" = "$image" ]]
 kubernetes -n rhris get deployment rhris-api

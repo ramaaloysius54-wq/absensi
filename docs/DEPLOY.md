@@ -17,7 +17,7 @@
 
 ## 2. Siapkan MySQL
 
-Gunakan MySQL 8.4 dan akun khusus dengan hak terbatas pada `hris`. Pastikan database dan akun sudah ada. Jika belum, administrator MySQL dapat menyiapkannya melalui konsol tepercaya. Contoh untuk socket lokal berikut memakai password acak yang dihasilkan MySQL. Simpan hasilnya di penyimpanan rahasia. Sesuaikan nama sebelum menjalankan. Jangan mengubah akun MySQL aplikasi lain.
+Gunakan MySQL 8.4 dan akun khusus dengan hak terbatas pada `hris`. Siapkan akun khusus aplikasi. Jika database belum ada, API dapat membuat `hris` saat startup dengan izin CREATE pada `hris.*`. Jika belum, administrator MySQL dapat menyiapkannya melalui konsol tepercaya. Contoh untuk socket lokal berikut memakai password acak yang dihasilkan MySQL. Simpan hasilnya di penyimpanan rahasia. Sesuaikan nama sebelum menjalankan. Jangan mengubah akun MySQL aplikasi lain.
 
 ```sql
 CREATE DATABASE IF NOT EXISTS hris CHARACTER SET utf8mb4;
@@ -39,14 +39,14 @@ Buka **[Settings → Secrets and variables → Actions](https://github.com/ramaa
 | VPS_HOST | IPv4 tujuan SSH, juga alamat API bila tanpa domain |
 | VPS_USERNAME | Nama akun SSH. Alias VPS_USER juga didukung |
 | VPS_PASSWORD | Password SSH akun tersebut, port 22 |
-| SSH_KNOWN_HOSTS | Baris host key publik SSH yang diverifikasi dari konsol VPS. Alias VPS_KNOWN_HOSTS juga didukung |
+| SSH_KNOWN_HOST | Baris known_hosts atau kunci publik SSH host yang diverifikasi dari konsol VPS. Alias SSH_KNOWN_HOSTS dan VPS_KNOWN_HOSTS juga didukung |
 | MYSQL_USER | Akun khusus untuk database hris |
 | MYSQL_PASSWORD | Password akun aplikasi MySQL |
 | HRD_REGISTER_CODE | Kode acak awal 24–128 karakter. Hanya berlaku sekali untuk HRD pertama |
 
 Nama pengguna dan kunci host boleh diatur di [Actions Variables](https://github.com/ramaaloysius54-wq/absensi/settings/variables/actions) sebagai `VPS_USERNAME` dan `SSH_KNOWN_HOSTS`. Selalu simpan password dan kode registrasi sebagai secret. Variabel opsional `FILE_QUOTA_MB` mengatur batas seluruh isi lampiran. Bawaan 2048 MiB. Lihat [signing](SIGNING.md) untuk empat secret Android.
 
-Di **konsol VPS tepercaya**, ganti `IP_VPS` dengan alamat yang sama dengan `VPS_HOST`. Salin satu baris keluaran ke `SSH_KNOWN_HOSTS`. File yang dipakai berakhiran `.pub`. Jangan menyalin private key. Gunakan akun SSH yang bisa menjalankan skrip deployment sebagai root atau dengan `sudo -n`. Node harus memiliki kubectl dan ctr dalam namespace containerd `k8s.io` atau utilitas k3s, serta openssl, flock, gzip, dan tar.
+Di **konsol VPS tepercaya**, ganti `IP_VPS` dengan alamat yang sama dengan `VPS_HOST`. Salin satu baris keluaran ke `SSH_KNOWN_HOST`. File yang dipakai berakhiran `.pub`. Jangan menyalin private key. Gunakan akun SSH yang bisa menjalankan skrip deployment sebagai root atau dengan `sudo -n`. Node harus memiliki kubectl dan ctr dalam namespace containerd `k8s.io` atau utilitas k3s, serta openssl, flock, gzip, dan tar.
 
 ```bash
 awk '{print "IP_VPS", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub

@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-printf '%s\n' "$SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+python3 deploy/render.py hosts > "$dir/known_hosts"
 printf '%s\n' "$GITHUB_SHA" > "$dir/commit"
 python3 deploy/render.py runtime > "$dir/runtime.json"
 python3 deploy/render.py manifest > "$dir/resources.yaml"
@@ -14,6 +14,10 @@ cp image.tar.gz "$dir/"
 if [[ -z "$API_URL" ]]; then
   bash deploy/endpoint.sh
 fi
+ssh-keygen -F "$VPS_HOST" -f "$dir/known_hosts" >/dev/null || {
+  echo 'SSH_KNOWN_HOST must contain a host-key entry matching VPS_HOST or the public SSH host key.' >&2
+  exit 1
+}
 export SSHPASS=$VPS_PASSWORD
 # Remote shell uses a private disposable directory. No password or key in argv.
 tar -C "$dir" -cf - remote.sh commit namespace.yaml resources.yaml runtime.json image.tar.gz |

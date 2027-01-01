@@ -1,7 +1,7 @@
 import mysql from 'mysql2/promise';
 import { readFile } from 'node:fs/promises';
 
-export function connect(env) {
+export function connect(env, selectHris = true) {
   if (!env.MYSQL_HOST || !env.MYSQL_USER) throw Error('MySQL configuration required');
   return mysql.createPool({
     host: env.MYSQL_HOST,
@@ -9,7 +9,7 @@ export function connect(env) {
     serverPublicKey: env.MYSQL_SERVER_PUBLIC_KEY || undefined,
     user: env.MYSQL_USER,
     password: env.MYSQL_PASSWORD,
-    database: 'hris',
+    database: selectHris ? 'hris' : undefined,
     port: Number(env.MYSQL_PORT || 3306),
     dateStrings: true,
     connectionLimit: 5,
@@ -23,7 +23,18 @@ export function connect(env) {
   });
 }
 
-export async function init(pool) {
+export async function init(pool, env) {
+  try {
+    await pool.query('SELECT 1');
+  } catch (err) {
+    if (err.code !== 'ER_BAD_DB_ERROR' || !env) throw err;
+    const bootstrap = connect(env, false);
+    try {
+      await bootstrap.query('CREATE DATABASE IF NOT EXISTS hris CHARACTER SET utf8mb4');
+    } finally {
+      await bootstrap.end();
+    }
+  }
   const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
   for (const sql of schema.split(';')) if (sql.trim()) await pool.query(sql);
   await transaction(pool, async (q) => {

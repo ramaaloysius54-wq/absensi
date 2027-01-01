@@ -41,6 +41,13 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(ing["metadata"]["annotations"]["cert-manager.io/cluster-issuer"], "acme")
         self.assertEqual(ing["spec"]["rules"][0]["http"]["paths"][0]["path"], "/v1")
 
+    def test_host_key_formats(self):
+        host = ENV["VPS_HOST"]
+        key = "ssh-ed25519 test"
+        self.assertEqual(render.known_hosts(dict(ENV,SSH_KNOWN_HOSTS=key)), host+" "+key)
+        self.assertEqual(render.known_hosts(dict(ENV,SSH_KNOWN_HOSTS=host+" "+key)), host+" "+key)
+        self.assertNotIn(host, render.known_hosts(dict(ENV,SSH_KNOWN_HOSTS="different "+key)))
+
     def test_configuration(self):
         for url in ["http://hr.example.org", "https://x@hr.example.org", "https://hr.example.org/api", "https://hr.example.org/#data"]:
             with self.assertRaises(SystemExit):

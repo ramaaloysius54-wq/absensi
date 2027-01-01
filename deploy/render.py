@@ -101,10 +101,24 @@ def runtime(env):
             "data": {k: base64.b64encode(v.encode()).decode() for k, v in values.items()}}
 
 
+def known_hosts(env):
+    host = valid(env["VPS_HOST"], r"[a-zA-Z0-9][a-zA-Z0-9.-]*", "VPS_HOST")
+    result = []
+    for line in env["SSH_KNOWN_HOSTS"].splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split()
+        if fields[0].startswith(("ssh-", "ecdsa-")):
+            line = host + " " + line
+        result.append(line)
+    return "\n".join(result)
+
+
 def main(env):
     op = sys.argv[1]
     if op == "check":
-        missing = [n for n in REQUIRED if not env.get(n)]
+        missing = [("SSH_KNOWN_HOST" if n == "SSH_KNOWN_HOSTS" else n) for n in REQUIRED if not env.get(n)]
         if missing:
             status = "Deployment skipped. Missing repository secrets " + ", ".join(missing)
         else:
@@ -121,6 +135,8 @@ def main(env):
             print("enabled=" + str(not missing).lower(), file=output)
     elif op == "manifest":
         print(manifest(env), end="")
+    elif op == "hosts":
+        print(known_hosts(env))
     elif op == "runtime":
         if sys.stdout.isatty():
             raise SystemExit("Refusing to print credentials to terminal")

@@ -4,7 +4,7 @@ Server di [backend](../backend) menggunakan Node.js 24, Fastify, Zod dan MySQL 8
 
 ## Memulai
 
-Siapkan database kosong `hris` dan akun aplikasi dengan hak terbatas sesuai [panduan](DEPLOY.md). Gunakan variabel lingkungan yang diberikan melalui pengelola rahasia. Jangan menyimpan kredensial ke Git. Untuk pengembangan di sistem Linux yang memiliki MySQL lokal, jalankan dari terminal privat.
+Siapkan akun aplikasi MySQL dengan hak terbatas pada `hris` sesuai [panduan](DEPLOY.md). Gunakan variabel lingkungan yang diberikan melalui pengelola rahasia. Jangan menyimpan kredensial ke Git. Untuk pengembangan di sistem Linux yang memiliki MySQL lokal, jalankan dari terminal privat.
 
 ```bash
 cd backend
@@ -16,7 +16,7 @@ export MYSQL_PASSWORD HRD_REGISTER_CODE
 npm start
 ```
 
-Container mendengarkan port 8080. Dalam mode IP, API melayani HTTPS sendiri melalui NodePort 30443. Bila memakai domain, letakkan API di jaringan privat di belakang satu reverse proxy tepercaya. Rute internal `GET /healthz` memeriksa proses dan `GET /readyz` memeriksa koneksi database. Rute `GET /v1/readyz` menyediakan pemeriksaan eksternal yang hanya mengembalikan status. Startup membuat tabel `rh_*` secara idempoten dan menyiapkan shift Pagi, Siang, Malam dengan toleransi 10 menit bila tabel shift kosong.
+Container mendengarkan port 8080. Dalam mode IP, API melayani HTTPS sendiri melalui NodePort 30443. Bila memakai domain, letakkan API di jaringan privat di belakang satu reverse proxy tepercaya. Rute internal `GET /healthz` memeriksa proses dan `GET /readyz` memeriksa koneksi database. Rute `GET /v1/readyz` menyediakan pemeriksaan eksternal yang hanya mengembalikan status. Startup membuat database `hris` bila belum ada dan pengguna memiliki izin, kemudian membuat tabel `rh_*` secara idempoten dan menyiapkan shift Pagi, Siang, Malam dengan toleransi 10 menit bila tabel shift kosong.
 
 ## Kontrak
 

@@ -17,7 +17,7 @@ test('RHRIS API on isolated MySQL', async (t) => {
   const pool = connect(env),
     q = query(pool);
   t.after(() => pool.end());
-  await init(pool);
+  await init(pool, env);
   assert.equal((await q('SELECT id FROM rh_users LIMIT 1')).length, 0, 'Requires unused hris schema');
   let time = Date.parse('2026-11-27T01:14:05Z');
   const api = await build(pool, env, () => time);

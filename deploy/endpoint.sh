@@ -6,7 +6,11 @@ ip=$(python3 -c 'import ipaddress,os;print(ipaddress.IPv4Address(os.environ["VPS
 [[ "$VPS_USERNAME" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
-printf '%s\n' "$SSH_KNOWN_HOSTS" > "$temp/known_hosts"
+python3 deploy/render.py hosts > "$temp/known_hosts"
+ssh-keygen -F "$VPS_HOST" -f "$temp/known_hosts" >/dev/null || {
+  echo 'SSH_KNOWN_HOST must contain a host-key entry matching VPS_HOST or the public SSH host key.' >&2
+  exit 1
+}
 export SSHPASS=$VPS_PASSWORD
 sshpass -e ssh -T -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
   -o UserKnownHostsFile="$temp/known_hosts" -o PreferredAuthentications=password -o PubkeyAuthentication=no \
