@@ -1,7 +1,7 @@
-import '../../core/utils/time.dart';
-import '../../features/payroll/calculator.dart';
-import '../../features/shift/rules.dart';
-import '../models/models.dart';
+import 'package:rhris/core/utils/time.dart';
+import 'package:rhris/features/payroll/calculator.dart';
+import 'package:rhris/features/shift/rules.dart';
+import 'package:rhris/shared/models/models.dart';
 
 Workspace seed(DateTime now) {
   const shifts = [
@@ -60,6 +60,20 @@ Workspace seed(DateTime now) {
   final sampleDays =
       wall(today).difference(DateTime.utc(now.year, now.month - 2)).inDays + 1;
   final data = Workspace(
+    name: 'Maya Sari',
+    kpis: [
+      for (final p in people.take(5))
+        {
+          'employee': p.id,
+          'period': period(now),
+          'target': 90,
+          'quality': 86,
+          'team': 92,
+          'score': 89,
+          'reviewer': 'Maya Sari',
+          'note': 'Pelaporan tepat waktu. Pertahankan koordinasi dengan tim.',
+        },
+    ],
     office: const Office(
       latitude: -6.175392,
       longitude: 106.827153,

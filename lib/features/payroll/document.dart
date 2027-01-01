@@ -30,8 +30,8 @@ Future<Uint8List> salaryPdf(Slip s) async {
     author: 'RHRIS',
     compress: true,
   );
-  const navy = PdfColor.fromInt(0xff0f172a),
-      teal = PdfColor.fromInt(0xff08766d);
+  const navy = PdfColor.fromInt(0xff000000),
+      teal = PdfColor.fromInt(0xff000000);
   pw.Widget row(String left, String right, {bool strong = false}) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(vertical: 4),
     child: pw.Row(
@@ -96,7 +96,7 @@ Future<Uint8List> salaryPdf(Slip s) async {
         pw.SizedBox(height: 30),
         pw.Text(
           'Dokumen pribadi  /  ${s.id}',
-          style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+          style: const pw.TextStyle(fontSize: 9, color: PdfColors.black),
         ),
       ],
     ),

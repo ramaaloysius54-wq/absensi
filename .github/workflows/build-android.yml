@@ -5,6 +5,10 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+      - 'backend/**'
+      - 'k8s/**'
+      - 'deploy/**'
+      - '.github/workflows/backend-production.yml'
   workflow_dispatch:
     inputs:
       appbundle:
@@ -68,7 +72,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           if [[ -z "$API_URL" ]]; then
-            echo "::notice::Offline demo with fictional data"
+            echo "::notice::Server HTTPS must be configured on initial sign-in"
           elif [[ "$API_URL" != https://* ]]; then
             echo "::error::API_URL must use HTTPS"
             exit 1

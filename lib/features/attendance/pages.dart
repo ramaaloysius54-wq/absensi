@@ -13,14 +13,13 @@ class PunchPage extends ConsumerStatefulWidget {
 class _PunchState extends ConsumerState<PunchPage> {
   Evidence? photo;
   Position? position;
-  bool locating = false, simulate = false;
+  bool locating = false;
   String? issue;
   Future<void> locate() async {
     setState(() {
       locating = true;
       position = null;
       issue = null;
-      simulate = false;
     });
     try {
       require(
@@ -66,11 +65,12 @@ class _PunchState extends ConsumerState<PunchPage> {
     final shift = w.shiftFor(e, date), record = w.punch(e.id, date);
     final out = record?.open == true;
     final label = out ? 'Check-out' : 'Check-in';
-    final meters = simulate
-        ? 0.0
-        : p == null
-        ? null
-        : distance(o, p.latitude, p.longitude);
+    if (o.radius <= 0) {
+      return PageViewBody(label, const [
+        Empty('Lokasi kantor belum diatur. Hubungi HRD.'),
+      ]);
+    }
+    final meters = p == null ? null : distance(o, p.latitude, p.longitude);
     final inside = meters != null && meters <= o.radius;
     return PageViewBody(label, [
       Panel(
@@ -99,7 +99,7 @@ class _PunchState extends ConsumerState<PunchPage> {
             ),
             gap,
             if (issue != null) ...[
-              Text(issue!, style: const TextStyle(color: rose)),
+              Text(issue!, style: tileTitle),
               TextButton(
                 onPressed: Geolocator.openAppSettings,
                 child: const Text('Pengaturan aplikasi'),
@@ -113,19 +113,6 @@ class _PunchState extends ConsumerState<PunchPage> {
                 label: Text(locating ? 'Mencari posisi…' : 'Periksa GPS'),
               ),
             ),
-            if (demo)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: simulate,
-                onChanged: locating
-                    ? null
-                    : (v) => setState(() {
-                        simulate = v!;
-                        issue = null;
-                      }),
-                title: const Text('Simulasi di kantor', style: tileTitle),
-                subtitle: const Text('Hanya untuk demo lokal', style: subtle),
-              ),
           ],
         ),
       ),
@@ -138,17 +125,15 @@ class _PunchState extends ConsumerState<PunchPage> {
             : () => commit(
                 context,
                 () {
-                  if (!simulate) {
-                    require(
-                      DateTime.now().difference(p!.timestamp).inSeconds.abs() <=
-                          60,
-                      'Posisi kedaluwarsa. Periksa GPS lagi.',
-                    );
-                  }
+                  require(
+                    DateTime.now().difference(p!.timestamp).inSeconds.abs() <=
+                        60,
+                    'Posisi kedaluwarsa. Periksa GPS lagi.',
+                  );
                   return a.run(out ? 'attendance/out' : 'attendance/in', {
-                    'latitude': simulate ? o.latitude : p!.latitude,
-                    'longitude': simulate ? o.longitude : p!.longitude,
-                    'accuracy': simulate ? 0 : p!.accuracy,
+                    'latitude': p.latitude,
+                    'longitude': p.longitude,
+                    'accuracy': p.accuracy,
                     'shift': shift.id,
                   }, photo);
                 },
@@ -159,9 +144,7 @@ class _PunchState extends ConsumerState<PunchPage> {
       ),
       gap,
       const Text(
-        demo
-            ? 'Demo memakai jam perangkat dalam WIB. Check-in dibuka dua jam sebelum shift.'
-            : 'Waktu kehadiran dicatat oleh server.',
+        'Waktu kehadiran dicatat oleh server.',
         style: subtle,
         textAlign: TextAlign.center,
       ),

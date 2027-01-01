@@ -1,12 +1,14 @@
 import 'dart:typed_data';
-import 'package:rhris/core/security/storage.dart';
+
 import 'package:rhris/shared/data/repository.dart';
 
-class MemoryVault implements Vault {
+const demoPassword = 'DemoRhris!26';
+const demoHR = 'hrd@rhris.test';
+const demoEmployee = 'EMP001';
+
+class MemoryVault {
   final Map<String, Uint8List> files = {};
-  @override
   Future<Uint8List?> get(String name) async => files[name];
-  @override
   Future<void> put(String name, Uint8List bytes) async {
     files[name] = bytes;
   }

@@ -125,20 +125,15 @@ class _ShiftsState extends ConsumerState<ShiftsPage> {
               width: 44,
               padding: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(
-                color: today ? deep : canvas,
+                color: today ? mint : canvas,
                 borderRadius: radius(12),
               ),
               child: Column(
                 children: [
-                  Text(
-                    dateLabel(d, 'EEE'),
-                    style: label.copyWith(color: today ? Colors.white : muted),
-                  ),
+                  Text(dateLabel(d, 'EEE'), style: label.copyWith(color: ink)),
                   Text(
                     d.split('-').last,
-                    style: titleStyle.copyWith(
-                      color: today ? Colors.white : ink,
-                    ),
+                    style: titleStyle.copyWith(color: ink),
                   ),
                 ],
               ),

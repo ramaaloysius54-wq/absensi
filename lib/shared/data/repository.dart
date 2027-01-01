@@ -8,6 +8,9 @@ class Evidence {
 }
 
 abstract interface class Repository {
+  Future<Session> register(Json input);
+  Future<String> invite();
+  Future<Json> report(String month);
   Future<Session> login(String username, String password);
   Future<Workspace> load(Session session);
   Future<void> execute(

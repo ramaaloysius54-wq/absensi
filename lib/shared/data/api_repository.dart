@@ -53,6 +53,18 @@ class ApiRepository implements Repository {
   }
 
   @override
+  Future<Session> register(Json input) => _auth('register-hrd', input);
+  @override
+  Future<String> invite() async =>
+      (await dio.post<Json>(
+            'hrd/invite',
+            data: <String, dynamic>{},
+          )).data!['code']
+          as String;
+  @override
+  Future<Json> report(String month) async =>
+      (await dio.get<Json>('reports', queryParameters: {'month': month})).data!;
+  @override
   Future<Session> login(String username, String password) =>
       _auth('login', {'username': username, 'password': password});
   @override
@@ -114,6 +126,8 @@ class ApiRepository implements Repository {
       'announcements/create',
       'announcements/read',
       'payroll/publish',
+      'office/save',
+      'kpi/save',
     };
     require(allowed.contains(action), 'Operasi tidak dikenal.');
     if (file != null) {

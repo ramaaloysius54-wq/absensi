@@ -4,13 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:rhris/core/router/router.dart';
 import 'package:rhris/core/utils/time.dart';
-import 'package:rhris/core/constants/config.dart';
+
 import 'package:rhris/features/payroll/document.dart';
 import 'package:rhris/features/payroll/calculator.dart';
 import 'package:rhris/features/shift/rules.dart';
 import 'package:rhris/shared/data/repository.dart';
-import 'package:rhris/shared/mock_data/mock_repository.dart';
-import 'package:rhris/shared/mock_data/seed.dart';
+import 'fixtures/mock_repository.dart';
+import 'fixtures/seed.dart';
 import 'package:rhris/shared/models/models.dart';
 import 'support.dart';
 

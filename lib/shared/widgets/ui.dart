@@ -171,13 +171,13 @@ class PageViewBody extends ConsumerWidget {
                 onPressed: () => context.push('/profile'),
                 icon: CircleAvatar(
                   radius: 18,
-                  backgroundColor: ink,
+                  backgroundColor: mint,
                   child: Text(
                     photos,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
-                      color: Colors.white,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -214,10 +214,7 @@ class PageViewBody extends ConsumerWidget {
                           ? const SizedBox.shrink()
                           : Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: Text(
-                                a.message!,
-                                style: const TextStyle(color: rose),
-                              ),
+                              child: Text(a.message!, style: tileTitle),
                             )
                     : items[i - 1],
               ),
@@ -335,12 +332,14 @@ class Flag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: color.withValues(alpha: dark ? 0.16 : 0.09),
+      color: dark
+          ? Colors.white.withValues(alpha: .83)
+          : color.withValues(alpha: .10),
       borderRadius: radius(30),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-      child: Text(text, style: label.copyWith(fontSize: 11, color: color)),
+      child: Text(text, style: label.copyWith(fontSize: 11, color: ink)),
     ),
   );
 }
@@ -440,7 +439,7 @@ class Detail extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: tileTitle.copyWith(color: color, fontSize: strong ? 16 : 13),
+            style: tileTitle.copyWith(color: ink, fontSize: strong ? 16 : 13),
           ),
         ),
       ],
@@ -451,47 +450,156 @@ class Detail extends StatelessWidget {
 class QuickLinks extends StatelessWidget {
   const QuickLinks(this.links, {super.key});
   final List<(IconData, String, String)> links;
+  static const tints = [
+    Color(0xffD5F6EC),
+    Color(0xffDFEAFF),
+    Color(0xffFFEECF),
+    Color(0xffE9E3FF),
+  ];
+  static const icons = [
+    Color(0xff006856),
+    Color(0xff264EAC),
+    Color(0xff935206),
+    Color(0xff6244AA),
+  ];
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (c, b) {
-      final columns =
-          b.maxWidth < 315 || MediaQuery.textScalerOf(c).scale(14) > 18 ? 2 : 4;
+      final scale = MediaQuery.textScalerOf(c).scale(13) / 13;
+      final n = b.maxWidth >= 630 && scale < 1.2
+          ? 4
+          : b.maxWidth < 255 || scale > 1.35
+          ? 1
+          : 2;
       return Wrap(
-        spacing: 8,
-        runSpacing: 12,
+        spacing: 10,
+        runSpacing: 10,
         children: [
-          for (final (icon, text, path) in links)
+          for (final (i, item) in links.indexed)
             SizedBox(
-              width: (b.maxWidth - 8 * (columns - 1)) / columns,
-              child: InkWell(
-                borderRadius: radius(),
-                onTap: () => context.push(path),
-                child: Column(
+              width: (b.maxWidth - 10 * (n - 1)) / n,
+              child: Panel(
+                Row(
                   children: [
                     Container(
-                      width: 52,
-                      height: 52,
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: line),
-                        borderRadius: radius(17),
+                        color: tints[i % 4],
+                        borderRadius: radius(12),
                       ),
-                      child: Icon(icon, color: deep, size: 25),
+                      child: Icon(item.$1, size: 21, color: icons[i % 4]),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      text,
-                      textAlign: TextAlign.center,
-                      style: label.copyWith(color: ink, fontSize: 12),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        item.$2,
+                        style: tileTitle.copyWith(fontSize: 13),
+                      ),
                     ),
                   ],
                 ),
+                pad: 12,
+                onTap: () => context.push(item.$3),
               ),
             ),
         ],
       );
     },
   );
+}
+
+class InsightLinks extends StatelessWidget {
+  const InsightLinks(this.a, {super.key});
+  final AppController a;
+  @override
+  Widget build(BuildContext context) {
+    final kpis = a.data.kpis;
+    final value = kpis.isEmpty
+        ? '—'
+        : (kpis.fold<int>(0, (v, k) => v + (k['score'] as int)) / kpis.length)
+              .toStringAsFixed(a.hr ? 1 : 0);
+    final title = a.hr ? 'KPI tim' : 'KPI saya';
+    final count = a.data.attendance
+        .where((x) => x.date.startsWith(period(wib())))
+        .length;
+    Widget card(
+      String title,
+      String large,
+      String unit,
+      String route,
+      Color tint,
+      IconData icon,
+    ) => Panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(width: 6),
+              Expanded(child: Text(title, style: label)),
+              const Icon(Icons.north_east_rounded, size: 15),
+            ],
+          ),
+          const SizedBox(height: 7),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(
+                text: large,
+                style: heading.copyWith(fontSize: 26),
+                children: [
+                  TextSpan(
+                    text: '  $unit',
+                    style: label.copyWith(
+                      letterSpacing: 0,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      color: tint,
+      pad: 14,
+      onTap: () => context.push(route),
+    );
+    final cards = [
+      card(
+        'Rekap absensi',
+        '$count',
+        a.hr ? 'presensi' : 'hari hadir',
+        '/reports',
+        const Color(0xffE3ECFF),
+        Icons.fact_check_outlined,
+      ),
+      card(
+        title,
+        value,
+        kpis.isEmpty ? (a.hr ? 'Beri nilai' : 'Belum dinilai') : '/ 100',
+        '/kpi',
+        const Color(0xffFFECCF),
+        Icons.track_changes_rounded,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, b) =>
+          b.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(12) > 16
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [cards.first, gap, cards.last],
+            )
+          : Row(
+              children: [
+                Expanded(child: cards.first),
+                const SizedBox(width: 10),
+                Expanded(child: cards.last),
+              ],
+            ),
+    );
+  }
 }
 
 class Field extends StatelessWidget {

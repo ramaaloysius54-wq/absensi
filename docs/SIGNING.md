@@ -32,14 +32,14 @@ gh secret set KEY_PASSWORD --repo "$repo"
 gh secret set STORE_PASSWORD --repo "$repo"
 ```
 
-Opsional, isi **Variables → API_URL** dengan base URL HTTPS termasuk prefix versi. Kosong berarti demo. Variabel ini masuk ke binary sehingga hanya boleh memuat alamat publik tanpa kredensial. Jangan menyimpan password, kunci backend atau token API tetap di APK.
+Opsional, isi **Variables → API_URL** dengan base URL HTTPS termasuk prefix versi. Jika kosong, pengguna mengisi server HTTPS pada login pertama. Variabel ini masuk ke binary sehingga hanya boleh memuat alamat publik tanpa kredensial. Jangan menyimpan password, kunci backend atau token API tetap di APK.
 
 ## Cara kerja rilis
 
 1. Runner menguji kode sebelum mendapatkan nilai signing pada langkah khusus. Kunci sementara ditulis ke RUNNER_TEMP dengan akses privat. File properti terpisah berada di android/key.properties.
 2. Bila ada secret kosong, build memakai debug signing bawaan Android. Bila empat secret terisi namun tidak valid, proses gagal agar kesalahan tidak disamarkan.
 3. Gradle memakai minifikasi dan penyusutan resource untuk release. APK universal dan checksum dikemas ke **RHRIS-Android**. Workflow menghapus salinan signing pada langkah always().
-4. Kunci debug dari runner atau mesin lain bisa berbeda sehingga Android dapat menolak pembaruan. Gunakan kunci tetap sebelum distribusi. Menghapus aplikasi untuk memasang APK yang ditandatangani dengan kunci berbeda ikut menghapus data demo.
+4. Kunci debug dari runner atau mesin lain bisa berbeda sehingga Android dapat menolak pembaruan. Gunakan kunci tetap sebelum distribusi. Menghapus aplikasi untuk memasang APK yang ditandatangani dengan kunci berbeda ikut menghapus sesi lokal.
 
 ## Build dengan keystore lokal
 

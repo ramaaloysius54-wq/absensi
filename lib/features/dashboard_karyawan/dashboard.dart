@@ -89,7 +89,7 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
                   const SizedBox(height: 16),
                   Text(
                     dateLabel(day(now), 'EEEE, d MMMM yyyy'),
-                    style: label.copyWith(color: const Color(0xffC2CDD9)),
+                    style: label.copyWith(color: ink),
                   ),
                   ValueListenableBuilder<DateTime>(
                     valueListenable: time,
@@ -102,14 +102,14 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 41,
-                            color: Colors.white,
+                            color: ink,
                             letterSpacing: -1.7,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                           children: [
                             TextSpan(
                               text: '  WIB',
-                              style: label.copyWith(color: Colors.white70),
+                              style: label.copyWith(color: ink),
                             ),
                           ],
                         ),
@@ -122,7 +122,7 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
                         ? 'Shift ${shift.name}  ·  ${shift.hours}'
                         : 'Tidak ada shift hari ini',
                     style: const TextStyle(
-                      color: Colors.white70,
+                      color: ink,
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
                     ),
@@ -130,15 +130,12 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
                   if (record != null)
                     Text(
                       'Masuk ${clock(record.inAt)}  ·  Keluar ${clock(record.outAt)}',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
+                      style: const TextStyle(color: ink, fontSize: 13),
                     ),
                   const SizedBox(height: 18),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xff82E9D4),
+                      backgroundColor: const Color(0xff61DFC2),
                       foregroundColor: ink,
                     ),
                     onPressed: () => context.push(
@@ -175,9 +172,12 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
           ],
         ),
         pad: 0,
-        color: ink,
+        color: mint,
       ),
+      gap,
+      InsightLinks(a),
       space,
+      const Section('Akses cepat'),
       const QuickLinks([
         (Icons.add_box_outlined, 'Izin sakit', '/sick/new'),
         (Icons.receipt_long_outlined, 'Slip gaji', '/slips'),
@@ -197,7 +197,7 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
             return Wrap(
               runSpacing: 14,
               children: [
-                for (final (name, v, color) in [
+                for (final (name, v, _) in [
                   ('Hadir', '${summary.attended}', deep),
                   ('Terlambat', '${summary.lateCount}', amber),
                   ('Sakit', '${summary.sick}', blue),
@@ -212,7 +212,7 @@ class _DashboardState extends ConsumerState<EmployeeDashboard> {
                           child: Text(
                             v,
                             style: titleStyle.copyWith(
-                              color: color,
+                              color: ink,
                               fontSize: 21,
                             ),
                           ),
@@ -249,7 +249,7 @@ class _Dial extends CustomPainter {
         center + v * 86,
         Paint()
           ..strokeWidth = i % 5 == 0 ? 2 : 1
-          ..color = const Color(0x487CDFD0),
+          ..color = const Color(0x500D9488),
       );
     }
     c.drawCircle(
@@ -257,7 +257,7 @@ class _Dial extends CustomPainter {
       59,
       Paint()
         ..style = PaintingStyle.stroke
-        ..color = const Color(0x237CDFD0),
+        ..color = const Color(0x280D9488),
     );
   }
 

@@ -112,19 +112,16 @@ class _PayrollState extends ConsumerState<PayrollPage> {
             ),
             gap,
             FittedBox(
-              child: Text(
-                money(total),
-                style: heading.copyWith(color: Colors.white),
-              ),
+              child: Text(money(total), style: heading.copyWith(color: ink)),
             ),
             const SizedBox(height: 5),
             Text(
               'Total gaji bersih · ${list.length} karyawan',
-              style: subtle.copyWith(color: Colors.white70),
+              style: subtle.copyWith(color: ink),
             ),
           ],
         ),
-        color: ink,
+        color: mint,
         pad: 20,
       ),
       space,
@@ -144,7 +141,7 @@ class _PayrollState extends ConsumerState<PayrollPage> {
         if (!closed) ...[
           const Text(
             'Slip dapat diterbitkan setelah bulan ini berakhir.',
-            style: TextStyle(color: amber),
+            style: TextStyle(color: ink),
           ),
           gap,
         ] else ...[
@@ -173,6 +170,7 @@ class _PayrollState extends ConsumerState<PayrollPage> {
                             s.employee: {
                               'bonus': s.bonus,
                               'deduction': s.deduction,
+                              'expectedNet': s.net,
                             },
                         },
                       });
@@ -203,7 +201,7 @@ class _PayrollState extends ConsumerState<PayrollPage> {
                     title: Text(s.name, style: tileTitle),
                     subtitle: Text(
                       money(s.net),
-                      style: label.copyWith(color: s.net < 0 ? rose : deep),
+                      style: label.copyWith(color: ink),
                     ),
                     children: [
                       SlipLines(s),

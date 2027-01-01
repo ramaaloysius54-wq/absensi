@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:rhris/main.dart';
 import 'package:rhris/shared/widgets/ui.dart';
-import 'package:rhris/shared/mock_data/mock_repository.dart';
+import 'fixtures/mock_repository.dart';
 import 'package:rhris/core/router/router.dart';
 import 'support.dart';
 
@@ -79,10 +79,19 @@ void main() {
           await tester.pump();
         }
         if (!hr) await snap('login');
-        final role = find.text(hr ? 'HRD' : 'Karyawan');
-        await tester.ensureVisible(role);
-        await tester.tap(role);
+        expect(find.text('Daftar sebagai HRD'), findsOneWidget);
+        await tester.tap(find.text('Daftar sebagai HRD'));
         await tester.pumpAndSettle();
+        expect(find.text('Daftar HRD'), findsOneWidget);
+        if (hr) await snap('register');
+        await tester.ensureVisible(find.text('Kembali ke login'));
+        await tester.tap(find.text('Kembali ke login'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextField).first,
+          hr ? demoHR : demoEmployee,
+        );
+        await tester.enterText(find.byType(TextField).last, demoPassword);
         await tester.ensureVisible(find.text('Masuk'));
         await tester.tap(find.text('Masuk'));
         await tester.pumpAndSettle();
@@ -93,6 +102,7 @@ void main() {
         final router = container.read(routerProvider);
         final routes = hr
             ? [
+                '/office',
                 '/employees',
                 '/employees/new',
                 '/employees/e001',
@@ -104,6 +114,8 @@ void main() {
                 '/sick',
                 '/history',
                 '/slips',
+                '/reports',
+                '/kpi',
                 '/profile',
               ]
             : [
@@ -116,6 +128,8 @@ void main() {
                 '/slips',
                 '/slips/${app.data.slips.first.id}',
                 '/more',
+                '/reports',
+                '/kpi',
                 '/profile',
               ];
         if (hr) {
@@ -133,6 +147,11 @@ void main() {
           router.go(path);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: path);
+          if (path == '/kpi' && !hr) {
+            expect(find.text('Nadia Putri'), findsNothing);
+            await snap('kpi');
+          }
+          if (path == '/reports' && hr) await snap('reports');
           if (path == '/shift' && !hr) await snap('shift');
           if (path.startsWith('/slips/')) await snap('slip');
           if (path == '/payroll') await snap('payroll');

@@ -2,14 +2,14 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
-import '../../core/constants/config.dart';
-import '../../core/security/storage.dart';
-import '../../core/security/validation.dart';
-import '../../core/utils/time.dart';
-import '../../features/payroll/calculator.dart';
-import '../../features/shift/rules.dart';
-import '../data/repository.dart';
-import '../models/models.dart';
+import 'package:rhris/core/constants/config.dart';
+import '../support.dart';
+import 'package:rhris/core/security/validation.dart';
+import 'package:rhris/core/utils/time.dart';
+import 'package:rhris/features/payroll/calculator.dart';
+import 'package:rhris/features/shift/rules.dart';
+import 'package:rhris/shared/data/repository.dart';
+import 'package:rhris/shared/models/models.dart';
 import 'seed.dart';
 
 Future<String> _digest((String, String) pair) async {
@@ -25,8 +25,30 @@ String uid() => const Uuid().v4();
 
 class MockRepository implements Repository {
   MockRepository(this.vault, {DateTime Function()? clock}) : now = clock ?? wib;
-  final Vault vault;
+  final MemoryVault vault;
   final DateTime Function() now;
+  @override
+  Future<Session> register(Json input) async =>
+      throw UnsupportedError('Use server integration tests');
+  @override
+  Future<String> invite() async =>
+      throw UnsupportedError('Use server integration tests');
+  @override
+  Future<Json> report(String month) async {
+    final w = seed(now());
+    return {
+      'rows': [
+        for (final e in w.employees)
+          {
+            ...calculate(w, e, month, now()).toJson(),
+            'earlyMinutes': 0,
+            'open': 0,
+          },
+      ],
+      'kpis': w.kpis,
+    };
+  }
+
   static const db = 'demo-v1';
   Future<Json> _read() async {
     final raw = await vault.get(db);
@@ -89,6 +111,7 @@ class MockRepository implements Repository {
     final today = day(now());
     return Workspace(
       office: w.office,
+      kpis: w.kpis.where((x) => x["employee"] == s.id).toList(),
       employees: [w.people[s.id]!],
       shifts: w.shifts,
       roster: w.roster.where((r) => r.employee == s.id).toList(),

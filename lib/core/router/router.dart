@@ -1,3 +1,4 @@
+import '../../features/reports/pages.dart';
 import '../../shared/widgets/ui.dart';
 import '../../features/auth/pages.dart';
 import '../../features/dashboard_hrd/dashboard.dart';
@@ -17,6 +18,7 @@ String? guard(bool signedIn, bool hr, String path) {
   if (!hr &&
       ([
             '/hrd',
+            '/office',
             '/payroll',
             '/announcements/new',
             '/shift/new',
@@ -40,6 +42,9 @@ GoRouter makeRouter(AppController a) {
       simple('/login', const LoginPage()),
       simple('/hrd', const HrdDashboard()),
       simple('/employee', const EmployeeDashboard()),
+      simple('/office', const OfficePage()),
+      simple('/kpi', const ReportPage(kpi: true)),
+      simple('/reports', const ReportPage()),
       simple('/more', const MorePage()),
       simple('/profile', const ProfilePage()),
       simple('/history', const HistoryPage()),

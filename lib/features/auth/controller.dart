@@ -8,18 +8,23 @@ import '../../core/security/storage.dart';
 import '../../core/security/validation.dart';
 import '../../shared/data/api_repository.dart';
 import '../../shared/data/repository.dart';
-import '../../shared/mock_data/mock_repository.dart';
+
 import '../../shared/models/models.dart';
 
 final appProvider = ChangeNotifierProvider<AppController>((ref) {
   const store = SecureStore();
-  return AppController(store, demo ? MockRepository(DeviceVault(store)) : null)
-    ..restore();
+  return AppController(store, null)..restore();
 });
 
 String explain(Object error) {
   if (error is Problem) return error.message;
   if (error is DioException) {
+    final data = error.response?.data;
+    if (data is Json &&
+        data['message'] is String &&
+        (data['message'] as String).length <= 200) {
+      return data['message'];
+    }
     return switch (error.response?.statusCode) {
       401 => 'Sesi berakhir atau kredensial salah.',
       403 => 'Akses ditolak. Silakan masuk kembali.',
@@ -33,14 +38,44 @@ String explain(Object error) {
 }
 
 class AppController extends ChangeNotifier {
-  AppController(this.storage, Repository? dataSource) {
-    repo =
-        dataSource ??
-        ApiRepository(apiBase, () => session, _save, expire, () => epoch);
-  }
+  AppController(this.storage, Repository? dataSource)
+    : _repo = dataSource,
+      supplied = dataSource != null;
   final Storage storage;
-  late final Repository repo;
-  String get key => 'rhris.session.v1.$apiBase';
+  final bool supplied;
+  Repository? _repo;
+  Repository get repo =>
+      _repo ?? (throw const Problem('Atur alamat server HTTPS.'));
+  String server = apiBase;
+  static const serverKey = 'rhris.server.v2';
+  String get key => 'rhris.session.v2.$server';
+  bool get configurable => !supplied && apiBase.isEmpty;
+  Future<void> configure(String value) async {
+    if (supplied) return;
+    var root = (apiBase.isEmpty ? value : apiBase).trim().replaceFirst(
+      RegExp(r'/+$'),
+      '',
+    );
+    final uri = Uri.tryParse(root);
+    require(
+      uri != null &&
+          uri.scheme == 'https' &&
+          uri.host.isNotEmpty &&
+          (uri.path.isEmpty || uri.path == '/v1') &&
+          uri.userInfo.isEmpty &&
+          !uri.hasQuery &&
+          !uri.hasFragment,
+      'Masukkan alamat HTTPS dari pengelola RHRIS.',
+    );
+    if (uri!.path.isEmpty) root += '/v1';
+    if (server == root && _repo != null) return;
+    require(session == null, 'Keluar sebelum mengganti server.');
+    final next = ApiRepository(root, () => session, _save, expire, () => epoch);
+    if (configurable) await storage.write(serverKey, root);
+    server = root;
+    _repo = next;
+  }
+
   Session? session;
   Workspace? _data;
   Workspace get data => _data!;
@@ -63,6 +98,11 @@ class AppController extends ChangeNotifier {
 
   Future<void> restore() async {
     try {
+      if (!supplied) {
+        final url = configurable ? await storage.read(serverKey) : apiBase;
+        if (url == null || url.isEmpty) return;
+        await configure(url);
+      }
       final raw = await storage.read(key);
       if (raw != null) {
         session = Session.fromJson(jsonDecode(raw));
@@ -77,7 +117,12 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> login(String username, String password) async {
+  Future<void> login(
+    String username,
+    String password, {
+    String url = apiBase,
+    Json? registration,
+  }) async {
     if (busy) return;
     busy = true;
     message = null;
@@ -88,8 +133,31 @@ class AppController extends ChangeNotifier {
         (nikOk(u) || emailOk(u)) && password.isNotEmpty,
         'Periksa email/NIK dan password.',
       );
+      if (registration != null) {
+        require(
+          emailOk(u) &&
+              nikOk(registration['nik']) &&
+              registration['name'].length >= 2,
+          'Lengkapi nama, email dan NIK.',
+        );
+        require(
+          password.length >= 10 &&
+              password.length <= 128 &&
+              registration['code'].length >= 24,
+          'Gunakan password minimal 10 karakter dan kode undangan valid.',
+        );
+      }
+      await configure(url);
       epoch++;
-      await _save(await repo.login(u, password));
+      await _save(
+        registration == null
+            ? await repo.login(u, password)
+            : await repo.register({
+                ...registration,
+                'email': u,
+                'password': password,
+              }),
+      );
       await _fetch();
     } catch (e) {
       if (session != null) await expire();

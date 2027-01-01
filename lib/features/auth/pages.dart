@@ -1,4 +1,6 @@
+import 'package:geolocator/geolocator.dart';
 import '../../shared/widgets/ui.dart';
+import '../../core/security/validation.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -7,148 +9,207 @@ class LoginPage extends ConsumerStatefulWidget {
 }
 
 class _LoginState extends ConsumerState<LoginPage> {
-  final user = TextEditingController(), password = TextEditingController();
-  bool visible = false;
+  final user = TextEditingController(),
+      password = TextEditingController(),
+      name = TextEditingController(),
+      nik = TextEditingController(),
+      code = TextEditingController();
+  final server = TextEditingController();
+  @override
+  void initState() {
+    super.initState();
+    server.text = ref.read(appProvider).server;
+  }
+
+  bool registration = false, obscured = true;
   @override
   void dispose() {
-    user.dispose();
-    password.dispose();
+    for (final f in [user, password, name, nik, code, server]) {
+      f.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final a = ref.watch(appProvider);
-    void submit() {
-      FocusScope.of(context).unfocus();
-      a.login(user.text, password.text);
-    }
-
-    void fill(bool hr) {
-      user.text = hr ? demoHR : demoEmployee;
-      password.text = demoPassword;
-    }
-
+    void submit() => a.login(
+      user.text,
+      password.text,
+      url: server.text,
+      registration: registration
+          ? {
+              'name': clean(name.text),
+              'nik': clean(nik.text),
+              'code': code.text.trim(),
+            }
+          : null,
+    );
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (c, b) => SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: 420,
-                  minHeight: (b.maxHeight - 48).clamp(0, 1100),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Brand(large: true),
-                    ),
-                    const SizedBox(height: 36),
-                    Text(
-                      'Selamat datang',
-                      style: heading.copyWith(fontSize: 33),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Masuk untuk melihat jadwal, presensi, dan slip gaji Anda.',
-                      style: subtle,
-                    ),
-                    const SizedBox(height: 30),
-                    Field(
-                      'Email atau NIK',
-                      user,
-                      prefix: Icons.person_outline_rounded,
-                    ),
-                    TextField(
-                      controller: password,
-                      obscureText: !visible,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      onSubmitted: (_) => submit(),
-                      maxLength: 128,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        counterText: '',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          tooltip: visible ? 'Sembunyikan' : 'Tampilkan',
-                          onPressed: () => setState(() => visible = !visible),
-                          icon: Icon(
-                            visible
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
+        child: Center(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Brand(large: true),
+                  ),
+                  const SizedBox(height: 30),
+                  Text(
+                    registration ? 'Daftar HRD' : 'Selamat datang',
+                    style: heading.copyWith(fontSize: 32),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    registration
+                        ? 'Gunakan kode undangan satu kali dari pengelola.'
+                        : 'Masuk untuk mengakses ruang kerja Anda.',
+                    style: subtle,
+                  ),
+                  space,
+                  Panel(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (a.configurable)
+                          Field(
+                            'Server perusahaan',
+                            server,
+                            hint: 'https://alamat-server/v1',
+                            prefix: Icons.dns_outlined,
+                            keyboard: TextInputType.url,
+                            max: 250,
+                          ),
+                        if (registration) ...[
+                          Field(
+                            'Nama lengkap',
+                            name,
+                            prefix: Icons.person_outline,
+                          ),
+                          Field(
+                            'NIK',
+                            nik,
+                            prefix: Icons.badge_outlined,
+                            max: 32,
+                          ),
+                        ],
+                        Field(
+                          registration ? 'Email kerja' : 'Email atau NIK',
+                          user,
+                          prefix: Icons.alternate_email_rounded,
+                          max: 190,
+                        ),
+                        TextField(
+                          controller: password,
+                          obscureText: obscured,
+                          maxLength: 128,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          onSubmitted: a.busy || registration
+                              ? null
+                              : (_) => submit(),
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            counterText: '',
+                            hintText: registration
+                                ? 'Minimal 10 karakter'
+                                : null,
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: obscured
+                                  ? 'Lihat password'
+                                  : 'Sembunyikan password',
+                              onPressed: () =>
+                                  setState(() => obscured = !obscured),
+                              icon: Icon(
+                                obscured
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    if (a.message != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          a.message!,
-                          style: subtle.copyWith(color: rose),
-                        ),
-                      ),
-                    space,
-                    FilledButton(
-                      onPressed: a.busy ? null : submit,
-                      child: a.busy
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text('Masuk'),
-                                hgap,
-                                Icon(Icons.arrow_forward_rounded, size: 19),
-                              ],
-                            ),
-                    ),
-                    if (demo) ...[
-                      const SizedBox(height: 38),
-                      Panel(
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Coba akun demo', style: tileTitle),
-                            const SizedBox(height: 5),
-                            const Text(
-                              'Data tersimpan di perangkat ini. Gunakan data fiktif.',
-                              style: subtle,
-                            ),
-                            gap,
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => fill(false),
-                                    child: const Text('Karyawan'),
+                        if (registration) ...[
+                          gap,
+                          Field(
+                            'Kode undangan HRD',
+                            code,
+                            max: 128,
+                            secret: true,
+                            prefix: Icons.key_outlined,
+                          ),
+                        ],
+                        if (a.message != null) ...[
+                          gap,
+                          Text(a.message!, style: tileTitle),
+                        ],
+                        space,
+                        FilledButton(
+                          onPressed: a.busy ? null : submit,
+                          child: a.busy
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
                                   ),
+                                )
+                              : Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        registration
+                                            ? 'Buat akun HRD'
+                                            : 'Masuk',
+                                      ),
+                                    ),
+                                    hgap,
+                                    const Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 19,
+                                    ),
+                                  ],
                                 ),
-                                hgap,
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => fill(true),
-                                    child: const Text('HRD'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
                         ),
-                        color: canvas,
-                      ),
-                    ],
-                  ],
-                ),
+                      ],
+                    ),
+                    pad: 20,
+                  ),
+                  gap,
+                  TextButton.icon(
+                    onPressed: a.busy
+                        ? null
+                        : () => setState(() {
+                            registration = !registration;
+                            a.message = null;
+                            password.clear();
+                            code.clear();
+                            obscured = true;
+                          }),
+                    icon: Icon(
+                      registration
+                          ? Icons.arrow_back_rounded
+                          : Icons.person_add_alt_1_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      registration ? 'Kembali ke login' : 'Daftar sebagai HRD',
+                      style: tileTitle,
+                    ),
+                  ),
+                  if (!registration)
+                    const Text(
+                      'Akun karyawan dibuat oleh HRD.',
+                      style: subtle,
+                      textAlign: TextAlign.center,
+                    ),
+                ],
               ),
             ),
           ),
@@ -158,6 +219,160 @@ class _LoginState extends ConsumerState<LoginPage> {
   }
 }
 
+class OfficePage extends ConsumerStatefulWidget {
+  const OfficePage({super.key});
+  @override
+  ConsumerState<OfficePage> createState() => _OfficeState();
+}
+
+class _OfficeState extends ConsumerState<OfficePage> {
+  late final current = ref.read(appProvider).data.office;
+  late final lat = TextEditingController(
+    text: current.radius > 0 ? current.latitude.toString() : '',
+  );
+  late final lng = TextEditingController(
+    text: current.radius > 0 ? current.longitude.toString() : '',
+  );
+  late final metres = TextEditingController(
+    text: current.radius > 0 ? current.radius.round().toString() : '150',
+  );
+  bool locating = false;
+  @override
+  void dispose() {
+    lat.dispose();
+    lng.dispose();
+    metres.dispose();
+    super.dispose();
+  }
+
+  Future<void> locate() async {
+    setState(() => locating = true);
+    try {
+      var p = await Geolocator.checkPermission();
+      if (p == LocationPermission.denied) {
+        p = await Geolocator.requestPermission();
+      }
+      require(
+        p == LocationPermission.whileInUse || p == LocationPermission.always,
+        'Aktifkan izin lokasi.',
+      );
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      if (!mounted) return;
+      require(
+        !pos.isMocked && pos.accuracy <= 50,
+        'GPS belum akurat. Silakan coba lagi.',
+      );
+      lat.text = pos.latitude.toStringAsFixed(7);
+      lng.text = pos.longitude.toStringAsFixed(7);
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = ref.watch(appProvider);
+    if (!a.ready || !a.hr) return const SizedBox.shrink();
+    return PageViewBody('Lokasi kantor', [
+      const Text(
+        'Tentukan titik pusat dan radius absensi untuk seluruh karyawan.',
+        style: subtle,
+      ),
+      gap,
+      Panel(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutlinedButton.icon(
+              onPressed: locating ? null : () => commit(context, locate),
+              icon: const Icon(Icons.my_location_rounded),
+              label: Text(
+                locating ? 'Mencari posisi…' : 'Gunakan lokasi saat ini',
+              ),
+            ),
+            space,
+            Field('Lintang', lat),
+            Field('Bujur', lng),
+            Field(
+              'Radius dalam meter',
+              metres,
+              numeric: true,
+              hint: '25–2.000',
+            ),
+            FilledButton(
+              onPressed: a.busy || locating
+                  ? null
+                  : () => commit(
+                      context,
+                      () async {
+                        final x = double.tryParse(
+                              lat.text.trim().replaceAll(',', '.'),
+                            ),
+                            y = double.tryParse(
+                              lng.text.trim().replaceAll(',', '.'),
+                            ),
+                            r = int.tryParse(metres.text);
+                        require(
+                          x != null &&
+                              x.abs() <= 90 &&
+                              y != null &&
+                              y.abs() <= 180 &&
+                              r != null &&
+                              r >= 25 &&
+                              r <= 2000,
+                          'Periksa titik kantor dan radius 25–2.000 meter.',
+                        );
+                        await a.run('office/save', {
+                          'latitude': x,
+                          'longitude': y,
+                          'radius': r,
+                        });
+                      },
+                      success: 'Lokasi kantor tersimpan.',
+                      pop: true,
+                    ),
+              child: const Text('Simpan lokasi'),
+            ),
+          ],
+        ),
+      ),
+    ]);
+  }
+}
+
+Future<void> newInvitation(BuildContext context, AppController a) async {
+  final code = await a.repo.invite();
+  if (!context.mounted || !a.hr) return;
+  await showDialog<void>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Undangan HRD'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Bagikan hanya kepada HRD tepercaya. Kode ini berlaku 15 menit untuk satu pendaftaran.',
+          ),
+          gap,
+          SelectableText(code, style: tileTitle),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(d).pop(),
+          child: const Text('Tutup'),
+        ),
+      ],
+    ),
+  );
+}
+
 class MorePage extends ConsumerWidget {
   const MorePage({super.key});
   @override
@@ -165,6 +380,10 @@ class MorePage extends ConsumerWidget {
     final a = ref.watch(appProvider);
     if (!a.ready) return const SizedBox.shrink();
     return PageViewBody('Lainnya', [
+      const Menu(Icons.query_stats_rounded, 'Penilaian KPI', '/kpi'),
+      const Menu(Icons.fact_check_outlined, 'Rekap absensi', '/reports'),
+      if (a.hr)
+        const Menu(Icons.location_on_outlined, 'Lokasi kantor', '/office'),
       const Menu(Icons.person_outline, 'Profil saya', '/profile'),
       if (a.hr)
         const Menu(Icons.fact_check_outlined, 'Riwayat presensi', '/history'),
@@ -201,7 +420,11 @@ class ProfilePage extends ConsumerWidget {
           children: [
             const Mark(Icons.person_outline_rounded),
             gap,
-            Text(e?.name ?? 'Administrator HRD', style: titleStyle),
+            Text(
+              e?.name ??
+                  (a.data.name.isEmpty ? 'Administrator HRD' : a.data.name),
+              style: titleStyle,
+            ),
             Text(e?.title ?? 'Human Resources', style: subtle),
             const Divider(),
             Detail('Peran', a.hr ? 'HRD' : 'Karyawan'),
@@ -212,10 +435,19 @@ class ProfilePage extends ConsumerWidget {
               Detail('Departemen', e.department),
               Detail('Mulai kerja', dateLabel(e.joined)),
             ],
-            Detail('Mode', demo ? 'Demo lokal' : 'Terhubung ke API'),
+            Detail('Server', Uri.tryParse(a.server)?.host ?? ''),
           ],
         ),
       ),
+      if (a.hr) ...[
+        gap,
+        const Menu(Icons.pin_drop_outlined, 'Lokasi kantor', '/office'),
+        OutlinedButton.icon(
+          onPressed: () => commit(context, () => newInvitation(context, a)),
+          icon: const Icon(Icons.key_rounded),
+          label: const Text('Buat undangan HRD'),
+        ),
+      ],
       space,
       const LogoutButton(),
     ]);
@@ -228,7 +460,7 @@ class LogoutButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a = ref.watch(appProvider);
     return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(foregroundColor: rose),
+      style: OutlinedButton.styleFrom(foregroundColor: ink),
       onPressed: a.busy
           ? null
           : () async {

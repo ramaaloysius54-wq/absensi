@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-const ink = Color(0xff0F172A),
+const ink = Color(0xff000000),
     teal = Color(0xff0D9488),
     deep = Color(0xff08766D),
-    mint = Color(0xffDDF7F0),
-    canvas = Color(0xffF5F7F9),
-    muted = Color(0xff5C697C),
-    line = Color(0xffE2E8EE),
+    mint = Color(0xffD1F6ED),
+    canvas = Color(0xffF6F7F9),
+    muted = Color(0xff000000),
+    line = Color(0xffE7E9ED),
     amber = Color(0xffB4570B),
     rose = Color(0xffBE404D),
     blue = Color(0xff345BC0);
@@ -42,7 +42,17 @@ ThemeData get appTheme {
         seedColor: teal,
         brightness: Brightness.light,
       ).copyWith(
-        primary: deep,
+        primary: ink,
+        onPrimary: ink,
+        primaryContainer: mint,
+        onPrimaryContainer: ink,
+        onSurfaceVariant: ink,
+        onSecondaryContainer: ink,
+        onSecondary: ink,
+        onTertiary: ink,
+        onError: ink,
+        onErrorContainer: ink,
+        secondaryContainer: mint,
         secondary: teal,
         surface: Colors.white,
         onSurface: ink,
@@ -71,10 +81,38 @@ ThemeData get appTheme {
         fontWeight: FontWeight.w800,
       ),
     ),
+    textTheme: ThemeData.light().textTheme.apply(
+      fontFamily: 'Manrope',
+      bodyColor: ink,
+      displayColor: ink,
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: ink),
+    ),
+    chipTheme: const ChipThemeData(
+      labelStyle: tileTitle,
+      selectedColor: mint,
+      checkmarkColor: ink,
+    ),
+    datePickerTheme: const DatePickerThemeData(
+      dayForegroundColor: WidgetStatePropertyAll(ink),
+      yearForegroundColor: WidgetStatePropertyAll(ink),
+      headerForegroundColor: ink,
+      headerBackgroundColor: mint,
+    ),
+    timePickerTheme: const TimePickerThemeData(
+      dialHandColor: teal,
+      dialTextColor: ink,
+      hourMinuteTextColor: ink,
+      dayPeriodTextColor: ink,
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
       labelStyle: subtle,
+      hintStyle: subtle,
+      floatingLabelStyle: label,
+      errorStyle: label,
       border: outline,
       enabledBorder: outline,
       focusedBorder: outline.copyWith(
@@ -84,8 +122,9 @@ ThemeData get appTheme {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: deep,
-        foregroundColor: Colors.white,
+        backgroundColor: const Color(0xff61DFC2),
+        disabledForegroundColor: ink,
+        foregroundColor: ink,
         minimumSize: const Size(44, 50),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         textStyle: const TextStyle(
@@ -110,15 +149,13 @@ ThemeData get appTheme {
       indicatorColor: mint,
       height: 72,
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => label.copyWith(
-          color: s.contains(WidgetState.selected) ? deep : muted,
-          fontSize: 11,
-        ),
+        (s) => label.copyWith(color: ink, fontSize: 11),
       ),
     ),
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: ink,
+      backgroundColor: mint,
+      contentTextStyle: tileTitle,
     ),
   );
 }

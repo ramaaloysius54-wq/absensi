@@ -445,6 +445,8 @@ class Office {
 
 class Workspace {
   Workspace({
+    this.name = '',
+    this.kpis = const [],
     required this.office,
     required this.employees,
     required this.shifts,
@@ -454,6 +456,8 @@ class Workspace {
     required this.notices,
     required this.slips,
   });
+  final String name;
+  final List<Json> kpis;
   final Office office;
   final List<Employee> employees;
   final List<Shift> shifts;
@@ -463,6 +467,8 @@ class Workspace {
   final List<Notice> notices;
   final List<Slip> slips;
   factory Workspace.fromJson(Json j) => Workspace(
+    name: j['name'] ?? '',
+    kpis: List<Json>.from(j['kpis'] ?? []),
     office: Office.fromJson(j['office']),
     employees: (j['employees'] as List)
         .map((a) => Employee.fromJson(a as Json))
@@ -483,6 +489,8 @@ class Workspace {
     slips: (j['slips'] as List).map((a) => Slip.fromJson(a as Json)).toList(),
   );
   Json toJson() => {
+    'name': name,
+    'kpis': kpis,
     'office': office.toJson(),
     'employees': employees.map((a) => a.toJson()).toList(),
     'shifts': shifts.map((a) => a.toJson()).toList(),

@@ -99,105 +99,125 @@ class _HrdState extends ConsumerState<HrdDashboard>
     ];
     final trend = trendData(w, now, scale);
     return PageViewBody('Beranda', [
-      const Text('Ringkasan HRD', style: heading),
-      const SizedBox(height: 6),
-      Text(dateLabel(today, 'EEEE, d MMMM yyyy'), style: subtle),
-      const SizedBox(height: 20),
+      Text(
+        w.name.isEmpty ? 'Ringkasan HRD' : 'Halo, ${w.name.split(' ').first}',
+        style: heading,
+      ),
+      const SizedBox(height: 4),
+      Text('HRD   /   ${dateLabel(today, 'EEEE, d MMMM yyyy')}', style: subtle),
+      const SizedBox(height: 18),
       Panel(
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const Expanded(
-                  child: Text(
-                    'Hadir hari ini',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Hadir hari ini', style: tileTitle),
+                      const SizedBox(height: 3),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text.rich(
+                          TextSpan(
+                            text: '${present.length}',
+                            style: heading.copyWith(fontSize: 44),
+                            children: [
+                              TextSpan(
+                                text: '   /   ${planned.length} terjadwal',
+                                style: label,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Flag(
-                  '${planned.isEmpty ? 0 : (present.length * 100 / planned.length).round()}% hadir',
-                  color: const Color(0xff82E9D4),
-                  dark: true,
+                SizedBox.square(
+                  dimension: 68,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: CircularProgressIndicator(
+                          value: planned.isEmpty
+                              ? 0
+                              : (present.length / planned.length).clamp(0, 1),
+                          strokeWidth: 7,
+                          strokeCap: StrokeCap.round,
+                          color: teal,
+                          backgroundColor: Colors.white,
+                        ),
+                      ),
+                      FittedBox(
+                        child: Text(
+                          '${planned.isEmpty ? 0 : (present.length * 100 / planned.length).round()}%',
+                          style: titleStyle.copyWith(fontSize: 16),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            Text.rich(
-              TextSpan(
-                text: '${present.length}',
-                style: const TextStyle(
-                  fontSize: 44,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  letterSpacing: -1.8,
-                ),
-                children: [
-                  TextSpan(
-                    text: '   dari ${planned.length} terjadwal',
-                    style: label.copyWith(color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-            gap,
-            LinearProgressIndicator(
-              value: planned.isEmpty
-                  ? 0
-                  : (present.length / planned.length).clamp(0, 1),
-              color: const Color(0xff82E9D4),
-              backgroundColor: Colors.white12,
-              minHeight: 7,
-              borderRadius: radius(7),
+            const Divider(color: Color(0x29082421), height: 30),
+            LayoutBuilder(
+              builder: (context, b) {
+                final n =
+                    b.maxWidth < 275 ||
+                        MediaQuery.textScalerOf(context).scale(12) > 14
+                    ? 2
+                    : 4;
+                return Wrap(
+                  runSpacing: 10,
+                  children: [
+                    for (final (k, v, _) in stats)
+                      SizedBox(
+                        width: b.maxWidth / n,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$v',
+                              style: titleStyle.copyWith(fontSize: 22),
+                            ),
+                            Text(
+                              k,
+                              style: label.copyWith(
+                                fontSize: 11,
+                                letterSpacing: 0,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),
-        color: ink,
-        pad: 21,
+        pad: 20,
+        color: mint,
+        onTap: () => context.push('/history'),
       ),
       gap,
-      Panel(
-        LayoutBuilder(
-          builder: (context, b) {
-            final n =
-                b.maxWidth < 290 ||
-                    MediaQuery.textScalerOf(context).scale(12) > 14
-                ? 2
-                : 4;
-            return Wrap(
-              runSpacing: 14,
-              children: [
-                for (final (k, v, color) in stats)
-                  SizedBox(
-                    width: b.maxWidth / n,
-                    child: Column(
-                      children: [
-                        Text(
-                          '$v',
-                          style: titleStyle.copyWith(
-                            fontSize: 23,
-                            color: color,
-                          ),
-                        ),
-                        Text(k, style: label.copyWith(fontSize: 11)),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        pad: 14,
-      ),
+      InsightLinks(a),
       space,
+      const Section('Kelola tim'),
       const QuickLinks([
-        (Icons.person_add_alt, 'Tambah tim', '/employees/new'),
+        (Icons.person_add_alt, 'Tambah staf', '/employees/new'),
         (Icons.calendar_month_outlined, 'Atur shift', '/shift'),
-        (Icons.campaign_outlined, 'Info baru', '/announcements/new'),
+        (Icons.campaign_outlined, 'Buat info', '/announcements/new'),
         (Icons.account_balance_wallet_outlined, 'Payroll', '/payroll'),
       ]),
+      if (w.office.radius <= 0) ...[
+        gap,
+        const Menu(Icons.location_on_outlined, 'Atur lokasi kantor', '/office'),
+      ],
       space,
       Section(
         'Izin menunggu (${pending.length})',
@@ -427,7 +447,7 @@ class _HrdState extends ConsumerState<HrdDashboard>
         for (final x in items)
           Expanded(
             child: Material(
-              color: x == current ? ink : canvas,
+              color: x == current ? mint : canvas,
               borderRadius: radius(10),
               child: InkWell(
                 borderRadius: radius(10),
@@ -437,10 +457,7 @@ class _HrdState extends ConsumerState<HrdDashboard>
                   child: Text(
                     x,
                     textAlign: TextAlign.center,
-                    style: label.copyWith(
-                      color: x == current ? Colors.white : muted,
-                      fontSize: 11,
-                    ),
+                    style: label.copyWith(color: ink, fontSize: 11),
                   ),
                 ),
               ),
@@ -490,14 +507,12 @@ class _HrdState extends ConsumerState<HrdDashboard>
               ),
               barTouchData: BarTouchData(
                 touchTooltipData: BarTouchTooltipData(
+                  getTooltipColor: (_) => mint,
                   fitInsideHorizontally: true,
                   fitInsideVertically: true,
                   getTooltipItem: (g, i, r, k) => BarTooltipItem(
                     showRp ? money(series[i].$2) : '${series[i].$2} hadir',
-                    const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    const TextStyle(color: ink, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
