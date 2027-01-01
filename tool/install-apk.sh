@@ -58,7 +58,13 @@ for attempt in 1 2 3; do
   fi
   sleep 6
 done
-echo no | avdmanager create avd -n "$name" -k "$image" --path "$ANDROID_AVD_HOME/$name.avd" --device pixel_4 --force
+profile=(--device pixel_4)
+# The API 37 ATD image has no devices.xml. A named device makes avdmanager
+# scan that optional catalog. Use generic hardware and set the display below.
+if (( api >= 37 )) && [[ ! -f "$ANDROID_HOME/${image//;/\/}/devices.xml" ]]; then
+  profile=()
+fi
+avdmanager create avd -n "$name" -k "$image" --path "$ANDROID_AVD_HOME/$name.avd" "${profile[@]}" --force <<<no
 if (( api >= 37 )); then
   # Size the fresh /data volume before first boot rather than using the small
   # default image. Keep the disposable device independent of the host phone.
@@ -66,6 +72,10 @@ if (( api >= 37 )); then
   grep -E "^target" "$ANDROID_AVD_HOME/$name.ini" || true
   sed -i -E '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$avd"
   printf '\ndisk.dataPartition.size=8G\n' >> "$avd"
+  if (( ${#profile[@]} == 0 )); then
+    sed -i -E '/^hw[.]lcd[.](width|height|density)[[:space:]]*=/d' "$avd"
+    printf 'hw.lcd.width=1080\nhw.lcd.height=2280\nhw.lcd.density=440\n' >> "$avd"
+  fi
 fi
 adb start-server
 emulator -avd "$name" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
@@ -95,6 +105,7 @@ echo "Booted Android $release (API $actual)"
 if (( api >= 37 )); then
   "${device[@]}" shell df -k /data
 fi
+"${device[@]}" shell input keyevent KEYCODE_WAKEUP
 "${device[@]}" shell input keyevent 82
 package=com.rhris.app
 if "${device[@]}" shell pm list packages "$package" | grep -Fxq "package:$package"; then
@@ -107,9 +118,16 @@ echo "Installing $(sha256sum "$apk" | cut -d ' ' -f1) on Android $release (API $
 "${device[@]}" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/rhris-launch.log"
 grep -q 'Status: ok' "$RUNNER_TEMP/rhris-launch.log"
 # Wait for Flutter to paint the login screen, beyond the native splash.
-for _ in $(seq 1 12); do
+for attempt in $(seq 1 12); do
   sleep 2
   "${device[@]}" shell pidof "$package" >/dev/null || { echo "::error::RHRIS stopped on API $api"; exit 1; }
+  # The first boot can put the launcher or keyguard over the running app.
+  # Bring the same task back once. Still require the actual Flutter login text.
+  if (( attempt == 5 )); then
+    "${device[@]}" shell input keyevent KEYCODE_WAKEUP
+    "${device[@]}" shell input keyevent 82
+    "${device[@]}" shell am start -W -n "$package/.MainActivity"
+  fi
   timeout 12 "${device[@]}" shell uiautomator dump /sdcard/rhris.xml >/dev/null || continue
   ui=$("${device[@]}" exec-out cat /sdcard/rhris.xml)
   if grep -Eq 'Selamat datang|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$ui"; then
