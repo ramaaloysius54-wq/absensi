@@ -11,7 +11,22 @@ mkdir -p "$ANDROID_AVD_HOME"
 name="rhris_api$api"
 # Android 17 introduced the explicit .0 suffix for the base SDK image.
 platform=$api
-if (( api >= 37 )); then platform="$api.0"; fi
+gpu=swiftshader
+ram=2048
+tags=(google_apis default google_apis_playstore)
+if (( api >= 37 )); then
+  platform="$api.0"
+  gpu=software
+  ram=3072
+  # AVD metadata for decimal API levels requires modern command-line tools.
+  cli=$(sdkmanager --version | awk -F. '/^[0-9]+/ {v=$1} END {print v}')
+  if [[ ! "$cli" =~ ^[0-9]+$ ]] || (( cli < 22 )); then
+    sdkmanager --install 'cmdline-tools;22.0' >"$RUNNER_TEMP/rhris-tools.log"
+    export PATH="$ANDROID_HOME/cmdline-tools/22.0/bin:$PATH"
+  fi
+  sdkmanager --version
+  tags=(google_atd aosp_atd google_apis default google_apis_playstore)
+fi
 image="system-images;android-$platform;google_apis;x86_64"
 echo "Requesting $image"
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
@@ -21,7 +36,7 @@ fi
 # Prefer Google APIs. Some releases are distributed only with AOSP or Play.
 # Only consider images matching the requested Android API and architecture.
 if sdkmanager --list >"$RUNNER_TEMP/rhris-images"; then
-  for tag in google_apis default google_apis_playstore; do
+  for tag in "${tags[@]}"; do
     for revision in "$platform" "$api" "$api.0"; do
       candidate="system-images;android-$revision;$tag;x86_64"
       if awk -v target="$candidate" '$1==target { found=1 } END {exit !found}' "$RUNNER_TEMP/rhris-images"; then
@@ -43,16 +58,24 @@ for attempt in 1 2 3; do
   fi
   sleep 6
 done
-echo no | avdmanager create avd -n "$name" -k "$image" --device pixel_4 --force
+echo no | avdmanager create avd -n "$name" -k "$image" --path "$ANDROID_AVD_HOME/$name.avd" --device pixel_4 --force
+if (( api >= 37 )); then
+  # Size the fresh /data volume before first boot rather than using the small
+  # default image. Keep the disposable device independent of the host phone.
+  avd="$ANDROID_AVD_HOME/$name.avd/config.ini"
+  grep -E "^target" "$ANDROID_AVD_HOME/$name.ini" || true
+  sed -i -E '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$avd"
+  printf '\ndisk.dataPartition.size=8G\n' >> "$avd"
+fi
 adb start-server
 emulator -avd "$name" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
-  -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory 2048 \
+  -gpu "$gpu" -camera-back none -camera-front none -cores 2 -memory "$ram" \
   >"$RUNNER_TEMP/rhris-emulator.log" 2>&1 &
 pid=$!
 device=(adb -s emulator-5554)
 cleanup() {
   if (( $? != 0 )); then
-    tail -40 "$RUNNER_TEMP/rhris-emulator.log"
+    grep -E 'ERROR|WARNING|FATAL|PANIC' "$RUNNER_TEMP/rhris-emulator.log" | tail -24 || true
     timeout 8 "${device[@]}" logcat -b crash -d -t 30 || true
   fi
   timeout 8 "${device[@]}" emu kill >/dev/null 2>&1 || true
@@ -69,6 +92,9 @@ actual=$("${device[@]}" shell getprop ro.build.version.sdk)
 release=$("${device[@]}" shell getprop ro.build.version.release)
 [[ "$actual" == "$api" ]] || { echo "::error::Expected API $api, got $actual"; exit 1; }
 echo "Booted Android $release (API $actual)"
+if (( api >= 37 )); then
+  "${device[@]}" shell df -k /data
+fi
 "${device[@]}" shell input keyevent 82
 package=com.rhris.app
 if "${device[@]}" shell pm list packages "$package" | grep -Fxq "package:$package"; then
