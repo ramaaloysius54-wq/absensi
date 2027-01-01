@@ -1,35 +1,49 @@
-# Verifikasi RHRIS
+# Pengujian RHRIS
 
-## Pemeriksaan otomatis
+## Android
 
-Jalankan dari root dengan Flutter 3.38.9.
+Gunakan Flutter 3.38.9 dan JDK 17.
 
 ```bash
 flutter pub get --enforce-lockfile
-dart format --output=none --set-exit-if-changed lib test tool/icons.dart
 flutter analyze --no-pub
 flutter test --no-pub -r expanded
-flutter test --no-pub --dart-define=CAPTURE=true test/screens_test.dart
-flutter build apk --release --no-pub
+flutter test --no-pub --dart-define=CAPTURE=true test/screens_test.dart -r expanded
 ```
 
-Perintah CAPTURE menghasilkan PNG di direktori screenshots dari widget Flutter dengan data fiktif. Gambar README berasal dari render ini. Angka berubah sesuai WIB ketika fixture dibuat.
+Pengujian memeriksa guard, waktu WIB dan lembur lintas hari, pembaruan token serentak, logout, validasi alamat server, ekspor CSV, PDF serta widget di layar sempit. Mode CAPTURE menulis tangkapan layar Flutter ke folder lokal `screenshots`. Semua fixture karyawan ada di bawah `test`. APK memakai API dan tidak menyertakan menu simulasi.
 
-| Berkas | Cakupan |
-| --- | --- |
-| [domain_test.dart](../test/domain_test.dart) | Role, data pribadi, akun baru, penonaktifan, tanggal lintas bulan, jam kerja, lembur, geofence, selfie wajib, izin dan tinjauan, penjadwalan, pengumuman, payroll dan byte PDF |
-| [network_test.dart](../test/network_test.dart) | Enam 401 bersamaan, ID stabil, 403, batas retry, lintas origin dan larangan mengulang POST transien |
-| [screens_test.dart](../test/screens_test.dart) | Login dua peran, pergantian rute utama, grafik, slip, konfirmasi logout dan penghapusan sesi. Lebar 320 piksel logis saat tes dan 393 saat capture |
+## API
 
-## Uji di perangkat sebelum distribusi
+Gunakan instance MySQL 8.4 sementara yang hanya mendengarkan loopback. Pengujian harus mendapat database `hris` kosong dengan akun khusus tes. Pengujian membuat tabel dan transaksi. Jangan gunakan instance perusahaan. Cara termudah menjalankan seluruh pengujian adalah [workflow backend](../.github/workflows/backend-production.yml) yang menyediakan MySQL sementara. Pada mesin pengembangan dengan data MySQL uji terpisah, muat `MYSQL_USER` dan `MYSQL_PASSWORD` melalui pengelola rahasia dan gunakan kunci publik tepercaya milik server uji.
 
-Pemeriksaan berikut perlu Android nyata beserta izin, aplikasi kamera, penyedia dokumen dan backend yang hendak dipakai. Hasil tes otomatis tidak mencakup sensor fisik atau respons server produksi.
+```bash
+cd backend
+npm ci
+export MYSQL_HOST=127.0.0.1
+export MYSQL_SERVER_PUBLIC_KEY="$(openssl pkey -pubin -in /path/to/test-mysql/public_key.pem -pubout)"
+npm test
+```
 
-1. Pasang APK dan cek ikon, splash, nama aplikasi serta package. Masuk sebagai karyawan, hentikan aplikasi, lalu buka lagi untuk memeriksa pemulihan sesi. Keluar dan pastikan tombol Kembali tidak membuka slip.
-2. Tolak izin lokasi, matikan GPS, aktifkan kembali dan uji posisi di dalam maupun di luar radius. Pilih kamera depan, batalkan pengambilan, ulangi dan submit. Uji rotasi, kondisi cahaya rendah dan batas jam shift. Beberapa aplikasi kamera Android dapat mengabaikan preferensi lensa depan.
-3. Di mode demo gunakan tombol simulasi bila jauh dari lokasi contoh. Pastikan tombol tersebut tidak tersedia di build API. Uji dua presensi bersamaan terhadap server uji dan periksa hanya satu pencatatan disetujui.
-4. Buat pegawai, coba login melalui NIK, ubah shift dan periksa jadwal. Nonaktifkan lalu pastikan login ditolak. Tinjau izin dengan gambar dan PDF, periksa zoom serta penolakan tanpa catatan.
-5. Terbitkan pengumuman beserta lampiran dan periksa periode berlaku serta status baca pada akun lain. Cek juga perubahan tanggal pada tengah malam WIB.
-6. Bandingkan rincian draf dengan sumber presensi, koreksi bonus dan potongan, finalisasi bulan tertutup sekali saja, lalu simpan dan bagikan slip ke tujuan uji. Pastikan data numerik pada PDF sesuai halaman slip.
-7. Uji API di staging dengan dua akun dari tenant berbeda. Pastikan akses antarpemilik ditolak, waktu server diutamakan, sesi kedaluwarsa dipulihkan, cache dibersihkan saat logout dan server menghasilkan 304 untuk data yang belum berubah.
-8. Verifikasi sertifikat APK dan checksum sebelum distribusi. Jangan salin data medis atau gaji asli ke fixture, tangkapan layar, issue maupun log.
+Suite memeriksa registrasi dan undangan sekali pakai, rotasi sesi, penonaktifan, batas peran, lokasi, pengulangan check-in, ETag, akses bukti, izin, pengumuman, KPI, rekap, koreksi dan pembatalan transaksi payroll ketika perhitungan berbeda.
+
+## Deployment
+
+```bash
+python3 -m pip install PyYAML==6.0.3
+python3 deploy/test_render.py
+bash -n deploy/remote.sh
+bash -n deploy/upload.sh
+actionlint .github/workflows/*.yml
+```
+
+Workflow memeriksa sertifikat dengan IP SAN dari CA uji dan menjalankan container non-root pada filesystem read-only dan memeriksa respons readiness dengan MySQL. Verifikasi VPS memerlukan job **Deploy API to VPS** berstatus sukses serta pemeriksaan eksternal melalui HTTPS. Status *skipped* berarti tidak ada deployment dari run tersebut.
+
+## Pemeriksaan di Android fisik sebelum dipakai tim
+
+1. Pasang APK yang ditandatangani dengan keystore perusahaan. Uji login dengan server HTTPS. Tutup dan buka aplikasi lalu keluar. Periksa tombol kembali tidak membuka data lama.
+2. Buat akun HRD awal dan undangan kedua. Periksa undangan yang telah dipakai ditolak. Atur titik kantor. Buat dua karyawan uji dengan NIK berbeda di lingkungan pengujian.
+3. Coba izin GPS ditolak, GPS kurang akurat, di luar radius dan di dalam radius. Uji kamera depan dan pembatalan kamera. Pastikan waktu di server sesuai shift dan hanya satu check-in tercatat.
+4. Kirim bukti sakit JPEG dan PDF. HRD memeriksa pratinjau serta memberi keputusan. Segarkan data karyawan kedua dan pastikan bukti maupun KPI milik karyawan pertama tidak muncul.
+5. Cek perubahan periode, pencarian, CSV, slip PDF dan menu berbagi dengan aplikasi Android lain. Cocokkan perhitungan dengan kebijakan penggajian perusahaan sebelum menyetujui slip.
+6. Periksa restart pod, koneksi MySQL, masa berlaku sertifikat, ruang tersisa, dan uji pemulihan cadangan di lingkungan terpisah.

@@ -32,7 +32,7 @@ gh secret set KEY_PASSWORD --repo "$repo"
 gh secret set STORE_PASSWORD --repo "$repo"
 ```
 
-Opsional, isi **Variables → API_URL** dengan base URL HTTPS termasuk prefix versi. Jika kosong, pengguna mengisi server HTTPS pada login pertama. Variabel ini masuk ke binary sehingga hanya boleh memuat alamat publik tanpa kredensial. Jangan menyimpan password, kunci backend atau token API tetap di APK.
+Opsional, isi **Variables → API_URL** dengan base URL HTTPS termasuk prefix versi. Jika kosong dan akses VPS lengkap, runner otomatis menggunakan HTTPS di IP VPS dan sertifikat khusus aplikasi sesuai [panduan deploy](DEPLOY.md). Tanpa konfigurasi tersebut APK meminta server HTTPS tepercaya secara manual. Variabel ini masuk ke binary sehingga hanya boleh memuat alamat publik tanpa kredensial. Jangan menyimpan password, kunci backend atau token API tetap di APK.
 
 ## Cara kerja rilis
 

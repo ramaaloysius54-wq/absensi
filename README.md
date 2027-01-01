@@ -2,6 +2,8 @@
 
 [![Build Android](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/build-android.yml/badge.svg)](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/build-android.yml)
 
+[![API dan Kubernetes](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/backend-production.yml/badge.svg)](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/backend-production.yml)
+
 **RHRIS 2** menghubungkan aplikasi Android Flutter dengan API Fastify dan MySQL 8.4. Sesi, presensi, izin, jadwal, pengumuman, KPI dan payroll disimpan melalui server. Aplikasi memerlukan jaringan dan alamat HTTPS. Akun serta catatan uji hanya ada di folder `test`.
 
 <p>
@@ -20,8 +22,8 @@ Tangkapan layar dibuat oleh pengujian widget dengan data fiktif. Instalasi awal 
 
 ## Langkah pertama
 
-1. Jalankan [API](docs/API.md) dengan database MySQL `hris`. Pastikan `GET /v1/readyz` berhasil lewat HTTPS.
-2. Unduh artefak **RHRIS-Android** dari [Actions](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/build-android.yml). Pasang `RHRIS-release.apk`. Jika variabel `API_URL` belum diisi ketika build, masukkan alamat HTTPS server perusahaan pada layar masuk.
+1. Ikuti [panduan deploy](docs/DEPLOY.md) untuk menjalankan [API](docs/API.md) dengan database MySQL `hris`. Tanpa domain, kosongkan `API_URL` dan jalankan workflow backend lalu Android. Kedua workflow menggunakan alamat IP yang sama dan sertifikat khusus RHRIS. Pastikan `GET /v1/readyz` berhasil lewat HTTPS.
+2. Unduh artefak **RHRIS-Android** dari [Actions](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/build-android.yml). Pasang `RHRIS-release.apk`. Jika konfigurasi VPS belum lengkap, APK meminta server HTTPS manual dan belum memiliki sertifikat VPS. Lengkapi konfigurasi dan jalankan ulang build sebelum memakai mode IP.
 3. Ketuk **Daftar sebagai HRD**. Gunakan kode awal `HRD_REGISTER_CODE` sekali saja. HRD berikutnya membutuhkan undangan dari menu **Profil → Buat undangan HRD**, berlaku 15 menit. Simpan kode di saluran privat.
 4. HRD membuka **Profil → Lokasi kantor**, menentukan titik dan radius, lalu **Tambah staf** untuk menerbitkan akun karyawan. Hanya HRD yang dapat mengatur komponen gaji, menilai, dan melihat keseluruhan data tim.
 5. Karyawan masuk dengan NIK atau email. Gunakan GPS dan kamera depan untuk mencatat kehadiran. Jam server menjadi acuan dengan kalender WIB. Keluar melalui profil untuk menghapus sesi lokal dan meminta pencabutan sesi server.
