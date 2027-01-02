@@ -60,10 +60,7 @@ class ApiRepository implements Repository {
   Future<Session> _auth(String action, Json input) async {
     final res = await raw.post<Json>('auth/$action', data: input);
     if (res.statusCode == 202 && res.data?['status'] == 'pending') {
-      throw PendingHrd(
-        res.data!['id'] as String,
-        first: res.data!['first'] == true,
-      );
+      throw const PendingHrd();
     }
     final s = Session.fromJson(res.data!);
     require(

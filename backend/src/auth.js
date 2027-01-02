@@ -72,22 +72,57 @@ async function reviewRequest(q, reqId, approve, t) {
   await q('DELETE FROM rh_hrd_requests WHERE id=?', [reqId]);
 }
 
-// Bootstrap is deliberately not an HTTP route. It is only usable before
-// the first HRD exists, even with concurrent approvals on separate pods.
-export function activateFirst(pool, requestId, t = Date.now()) {
-  z.uuid().parse(requestId);
+// Call only while holding the rh_state lock. A pre-upgrade registration keeps
+// its place until it expires. Only its verified password can complete setup.
+async function canInitialize(q, state, t, requestId = null) {
+  if (state.registered || (await q('SELECT id FROM rh_users LIMIT 1')).length) return false;
+  const [prior] = await q(
+    'SELECT id FROM rh_hrd_requests WHERE expires>? ORDER BY submitted,id LIMIT 1',
+    [t],
+  );
+  return (prior?.id ?? null) === requestId;
+}
+
+const pending = (id) => ({ status: 'pending', id, first: false });
+
+async function startFirstSession(q, id, t) {
+  await reviewRequest(q, id, true, t);
+  return session(q, { id, role: 'hrd' }, t);
+}
+
+async function resumeRegistration(pool, waiting, now) {
   return transaction(pool, async (q) => {
     const [state] = await q('SELECT registered FROM rh_state WHERE id=1 FOR UPDATE');
-    check(!state.registered && !(await q("SELECT id FROM rh_users WHERE role='hrd' LIMIT 1")).length,
-      'HRD pertama sudah aktif. Gunakan menu Pendaftaran HRD di aplikasi.', 409);
-    await reviewRequest(q, requestId, true, t);
+    const t = now();
+    const [current] = await q(
+      'SELECT id FROM rh_hrd_requests WHERE id=? AND password_hash=? AND expires>? FOR UPDATE',
+      [waiting.id, waiting.password_hash, t],
+    );
+    check(current, 'Pendaftaran telah berubah. Silakan masuk kembali.', 409);
+    if (!(await canInitialize(q, state, t, current.id))) return pending(current.id);
+    return startFirstSession(q, current.id, t);
   });
+}
+
+async function matches(value, stored) {
+  const [salt, key] = stored?.split('.') || [random(), null];
+  const candidate = await derive(value, salt);
+  return !!key && timingSafeEqual(candidate, Buffer.from(key, 'base64url'));
 }
 
 export function authentication(api, pool, now) {
   const sql = query(pool);
   api.post('/v1/auth/register-hrd', limited, async (req, res) => {
     const x = register.parse(req.body);
+    const [previous] = await sql(
+      'SELECT id,password_hash FROM rh_hrd_requests WHERE nik=? AND email=? AND expires>? LIMIT 1',
+      [x.nik, x.email, now()],
+    );
+    if (previous) {
+      check(await matches(x.password, previous.password_hash), 'NIK atau email sudah terdaftar.', 409);
+      const resumed = await resumeRegistration(pool, previous, now);
+      return res.code(resumed.status === 'pending' ? 202 : 200).send(resumed);
+    }
     const pw = await hash(x.password);
     const value = await transaction(pool, async (q) => {
       const [state] = await q('SELECT registered FROM rh_state WHERE id=1 FOR UPDATE');
@@ -97,14 +132,15 @@ export function authentication(api, pool, now) {
       await q('DELETE FROM rh_hrd_requests WHERE expires<=?', [t]);
       const [count] = await q('SELECT COUNT(*) AS n FROM rh_hrd_requests');
       check(count.n < 100, 'Antrean penuh. Hubungi pengelola perusahaan.', 429);
+      const first = await canInitialize(q, state, t);
       const id = randomUUID();
       await q(
         'INSERT INTO rh_hrd_requests (id,nik,email,display_name,password_hash,submitted,expires) VALUES(?,?,?,?,?,?,?)',
         [id, x.nik, x.email, x.name, pw, t, t + 7 * dayMs],
       );
-      return { status: 'pending', id, first: !state.registered };
+      return first ? startFirstSession(q, id, t) : pending(id);
     });
-    return res.code(202).send(value);
+    return res.code(value.status === 'pending' ? 202 : 201).send(value);
   });
   api.get('/v1/hrd/requests', async (req) => {
     await authorize(sql, req, 'hrd', now());
@@ -129,18 +165,17 @@ export function authentication(api, pool, now) {
       'SELECT id,role,password_hash,active FROM rh_users WHERE nik=? OR email=? LIMIT 1',
       [x.username, x.username],
     );
-    // A requester who knows the password can retrieve the pending receipt
-    // after closing the app, but never receives a session until approval.
-    const [waiting] = u ? [] : await sql(
-      'SELECT r.id,r.password_hash,s.registered FROM rh_hrd_requests r JOIN rh_state s ON s.id=1 WHERE (r.nik=? OR r.email=?) AND r.expires>? LIMIT 1',
-      [x.username, x.username, now()],
-    );
-    const [salt, key] = (u ?? waiting)?.password_hash.split('.') || [random(), null];
-    const candidate = await derive(x.password, salt);
+    const [waiting] = u
+      ? []
+      : await sql(
+          'SELECT id,password_hash FROM rh_hrd_requests WHERE (nik=? OR email=?) AND expires>? LIMIT 1',
+          [x.username, x.username, now()],
+        );
     const denied = 'Email/NIK atau password salah.';
-    check(key && timingSafeEqual(candidate, Buffer.from(key, 'base64url')), denied, 401);
+    check(await matches(x.password, (u ?? waiting)?.password_hash), denied, 401);
     if (waiting) {
-      return res.code(202).send({ status: 'pending', id: waiting.id, first: !waiting.registered });
+      const value = await resumeRegistration(pool, waiting, now);
+      return res.code(value.status === 'pending' ? 202 : 200).send(value);
     }
     check(u?.active, denied, 401);
     return transaction(pool, async (q) => {

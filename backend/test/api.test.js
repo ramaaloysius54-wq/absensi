@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { build } from '../src/app.js';
-import { activateFirst } from '../src/auth.js';
+import { hash } from '../src/auth.js';
 import { init, connect, query } from '../src/db.js';
 import { day, endOf } from '../src/common.js';
 
@@ -53,7 +53,9 @@ test('RHRIS API on isolated MySQL', async (t) => {
     }
     const r = await api.inject({
       url: '/v1/' + action,
-      remoteAddress: /^EMP|^test@example/.test(data?.username ?? '') ? '192.0.2.10' : '127.0.0.1',
+      remoteAddress: /^EMP|^test@example/.test(data?.username ?? '')
+        ? '192.0.2.10'
+        : /^OLD/.test(data?.nik ?? data?.username ?? '') ? '192.0.2.11' : '127.0.0.1',
       method: data === undefined ? 'GET' : 'POST',
       payload,
       headers,
@@ -83,7 +85,7 @@ test('RHRIS API on isolated MySQL', async (t) => {
     absentFine: 30000,
     overtimeRate: 60000,
   };
-  const reg = {
+  let reg = {
     nik: 'HR123',
     name: 'Manager',
     email: 'manager@example.org',
@@ -91,39 +93,76 @@ test('RHRIS API on isolated MySQL', async (t) => {
   };
   const gps = { latitude: -6.2, longitude: 106.8, accuracy: 10, shift: 'pagi' };
   let hr, emp, other;
-  await t.test('Code-free HRD signup requires approval before a session is issued', async () => {
-    await send('auth/register-hrd', null, { ...reg, code: randomUUID() }, 422);
-    await send('auth/register-hrd', null, { ...reg, role:'hrd' }, 422);
-    const receipt = await send('auth/register-hrd', null, reg, 202);
-    assert.equal(receipt.first, true);
-    assert.equal(receipt.access, undefined);
-    assert.deepEqual(await login(reg.nik, 202), receipt);
-    await send('auth/login', null, {username:reg.email,password:'wrong'}, 401);
-    await send('auth/register-hrd', null, reg, 409);
-    await send('hrd/requests', null, undefined, 401);
-    await send('hrd/requests/review', null, {id:receipt.id,approve:true}, 401);
-    assert.equal((await q('SELECT COUNT(*) AS n FROM rh_sessions'))[0].n,0);
-    const race = await Promise.allSettled([activateFirst(pool,receipt.id,time),activateFirst(pool,receipt.id,time)]);
-    assert.equal(race.filter((v) => v.status === 'fulfilled').length, 1);
-    hr = await login(reg.email);
-    assert.equal(hr.role,'hrd');
-    const second = { ...reg, nik:'HR456', email:'second@example.org' };
-    const otherReceipt = await send('auth/register-hrd', null, second, 202);
-    assert.equal(otherReceipt.first,false);
-    await assert.rejects(activateFirst(pool,otherReceipt.id,time), {status:409});
-    const queued = await send('hrd/requests',hr,undefined,200);
-    assert.deepEqual(queued.items.map((item)=>item.id),[otherReceipt.id]);
-    assert.equal(queued.items[0].password_hash,undefined);
-    await send('hrd/requests/review',hr,{id:otherReceipt.id,approve:false});
-    await login(second.nik,401);
-    const renewed=await send('auth/register-hrd',null,second,202);
-    assert.notEqual(renewed.id,otherReceipt.id);
-    await send('hrd/requests/review',hr,{id:renewed.id,approve:true});
-    await send('hrd/requests/review',hr,{id:renewed.id,approve:true},409);
-    assert.equal((await send('hrd/requests',hr,undefined,200)).items.length,0);
-    assert.equal((await read(hr)).employees.length,0);
+  await t.test('An earlier pending HRD can sign in after upgrading without losing priority', async () => {
+    // Only the disposable, empty schema checked at suite startup is used here.
+    const id = randomUUID();
+    const old = { ...reg, nik: 'OLD001', email: 'old@example.org' };
+    const hashValue = await hash(secret);
+    await q('INSERT INTO rh_hrd_requests VALUES(?,?,?,?,?,?,?)', [
+      id, old.nik, old.email, old.name, hashValue, time - 10, time + 60000,
+    ]);
+    const later = await send('auth/register-hrd', null,
+      { ...reg, nik: 'OLD002', email: 'later@example.org' }, 202);
+    assert.equal(later.access, undefined);
+    await send('auth/login', null, { username: old.nik, password: 'wrong' }, 401);
+    await send('auth/register-hrd', null, { ...old, password: randomUUID() }, 409);
+    await login('OLD002', 202);
+    assert.equal((await q('SELECT COUNT(*) AS n FROM rh_users'))[0].n, 0);
+    const first = await login(old.nik);
+    assert.equal(first.id, id);
+    assert.equal(first.role, 'hrd');
+    await send('hrd/requests/review', first, { id: later.id, approve: false });
+    await send('auth/logout', first, { refresh: first.refresh });
+    await q('DELETE FROM rh_users WHERE id=?', [id]);
+    await q('UPDATE rh_state SET registered=0 WHERE id=1');
   });
-  await t.test('HRD session rotation after approval',async () => {
+
+  await t.test('Only one concurrent first registration gets a session, even with an expired request', async () => {
+    await send('auth/register-hrd', null, { ...reg, code: randomUUID() }, 422);
+    await send('auth/register-hrd', null, { ...reg, role: 'hrd' }, 422);
+    await q('INSERT INTO rh_hrd_requests VALUES(?,?,?,?,?,?,?)', [
+      randomUUID(), 'OLD003', 'expired@example.org', 'Expired', await hash(secret), time - 10, time,
+    ]);
+    const forms = [reg, { ...reg, nik: 'HR124', email: 'alternative@example.org' }];
+    const results = await Promise.all(forms.map((payload) =>
+      api.inject({ url: '/v1/auth/register-hrd', method: 'POST', payload })));
+    assert.deepEqual(results.map((r) => r.statusCode).sort(), [201, 202]);
+    const winner = results.findIndex((r) => r.statusCode === 201);
+    reg = forms[winner];
+    hr = results[winner].json();
+    assert.equal(hr.role, 'hrd');
+    assert.ok(hr.access && hr.refresh);
+    assert.equal((await read(hr)).employees.length, 0);
+    const waiting = results[1 - winner].json();
+    assert.equal(waiting.access, undefined);
+    assert.equal(waiting.first, false);
+    assert.equal((await q('SELECT COUNT(*) AS n FROM rh_users'))[0].n, 1);
+    assert.equal((await q('SELECT COUNT(*) AS n FROM rh_sessions'))[0].n, 1);
+    await send('hrd/requests/review', hr, { id: waiting.id, approve: false });
+    await send('auth/register-hrd', null, reg, 409);
+    await send('auth/login', null, { username: reg.email, password: 'wrong' }, 401);
+    await send('hrd/requests', null, undefined, 401);
+    await send('hrd/requests/review', null, { id: waiting.id, approve: true }, 401);
+  });
+
+  await t.test('Additional HRD accounts still require an active HRD', async () => {
+    const second = { ...reg, nik: 'HR456', email: 'second@example.org' };
+    const otherReceipt = await send('auth/register-hrd', null, second, 202);
+    assert.equal(otherReceipt.first, false);
+    assert.deepEqual(await login(second.nik, 202), otherReceipt);
+    const queued = await send('hrd/requests', hr, undefined, 200);
+    assert.deepEqual(queued.items.map((item) => item.id), [otherReceipt.id]);
+    assert.equal(queued.items[0].password_hash, undefined);
+    await send('hrd/requests/review', hr, { id: otherReceipt.id, approve: false });
+    await login(second.nik, 401);
+    const renewed = await send('auth/register-hrd', null, second, 202);
+    assert.notEqual(renewed.id, otherReceipt.id);
+    await send('hrd/requests/review', hr, { id: renewed.id, approve: true });
+    await send('hrd/requests/review', hr, { id: renewed.id, approve: true }, 409);
+    assert.equal((await send('hrd/requests', hr, undefined, 200)).items.length, 0);
+    assert.equal((await read(hr)).employees.length, 0);
+  });
+  await t.test('HRD session rotation after approval', async () => {
     const mgr = await login('HR456');
     const fresh = await send('auth/refresh', null, { refresh: mgr.refresh }, 200);
     await send('auth/refresh', null, { refresh: mgr.refresh }, 401);

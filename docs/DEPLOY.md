@@ -56,9 +56,9 @@ awk '{print "IP_VPS", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
 1. Di **Actions → RHRIS API · MySQL & Kubernetes**, pilih **Run workflow** pada `main`. Perubahan kode backend, k8s, deploy atau workflow itu di `main` dan `release` juga memicu build.
 2. Baca ringkasan dan status **Deploy API to VPS**. *Skipped* berarti pod belum diterapkan oleh run itu. Bila deployment sukses, periksa hasil pemeriksaan HTTPS. Readiness memeriksa tabel di MySQL.
 3. Di **Actions → Build RHRIS Android**, jalankan **Run workflow** pada `main`. Pastikan di mode IP ringkasan menyebut sertifikat publik VPS. Unduh **RHRIS-Android**, periksa SHA256SUMS dan pasang `RHRIS-release.apk`.
-4. Pemilik repo mendaftarkan akun di aplikasi lewat **Daftar sebagai HRD** lalu mengetuk **Salin ID** di dialog **Menunggu persetujuan**. Jika dialog tertutup, masuk dengan kredensial yang sama untuk membukanya kembali.
-5. Di [Aktifkan HRD pertama](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/activate-hrd.yml), pemilik repo memilih **Run workflow** dengan branch `main`. Tempel hanya ID permohonan sendiri pada `request_id` dan jalankan. Jangan masukkan password. Workflow memakai koneksi SSH deployment yang sudah ada untuk memanggil `node src/activate-first.js` di pod API. Server memeriksa bahwa belum ada HRD dalam transaksi MySQL. Jika sudah pernah diaktifkan, lewati langkah ini.
-6. Setelah aktivasi, masuk di aplikasi dan atur **Profil → Lokasi kantor**. Untuk permohonan berikutnya, HRD aktif memverifikasi identitas lalu memilih **Setujui** atau **Tolak** di **Profil → Pendaftaran HRD**. Permohonan yang ditolak atau kedaluwarsa setelah 7 hari bisa diajukan kembali.
+4. Pada database baru, orang pertama yang berhasil mendaftar mendapat akses HRD penuh. Batasi akses jaringan selama penyiapan awal dan daftarkan akun perusahaan sebelum membagikan APK. Pilih **Daftar sebagai HRD**, lengkapi empat kolom, lalu ketuk **Daftar HRD sekarang**. Aplikasi langsung membuka dasbor.
+5. Jika akun pertama masih menunggu di versi lama, masuk dengan email atau NIK dan password yang sama. Server memprioritaskan pendaftar terdahulu yang permohonannya masih berlaku. Penggantian pod tidak membuka ulang pendaftaran pertama.
+6. Atur **Profil → Lokasi kantor**. Untuk permohonan berikutnya, HRD aktif memverifikasi identitas lalu memilih **Setujui** atau **Tolak** di **Profil → Pendaftaran HRD**. Permohonan yang ditolak atau kedaluwarsa setelah 7 hari bisa diajukan kembali.
 
 Periksa dari VPS yang menggunakan mode IP. Ganti `IP_VPS` sebelum menjalankan.
 

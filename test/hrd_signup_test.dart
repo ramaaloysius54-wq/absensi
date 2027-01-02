@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:rhris/main.dart';
+import 'package:rhris/features/dashboard_hrd/dashboard.dart';
 import 'package:rhris/features/auth/pages.dart';
 import 'package:rhris/shared/data/repository.dart';
 import 'package:rhris/shared/widgets/ui.dart';
@@ -14,7 +17,8 @@ class RegistrationApi extends MockRepository {
   @override
   Future<Session> register(Json input) async {
     sent = input;
-    throw PendingHrd('registration-id', first: first);
+    if (first) return login(demoHR, demoPassword);
+    throw const PendingHrd();
   }
 
   @override
@@ -37,9 +41,10 @@ class RegistrationApi extends MockRepository {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('id_ID'));
   for (final first in [true, false]) {
     testWidgets(
-      'Four-field registration stays signed out until review (first=$first)',
+      'Direct dashboard for first HRD, review for later registrations (first=$first)',
       (tester) async {
         final api = RegistrationApi()..first = first;
         final storage = Preferences();
@@ -48,9 +53,10 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [appProvider.overrideWith((ref) => app)],
-            child: const MaterialApp(home: LoginPage()),
+            child: const Rhris(),
           ),
         );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Daftar sebagai HRD'));
         await tester.pumpAndSettle();
         final inputs = find.byType(TextField);
@@ -70,13 +76,19 @@ void main() {
           api.sent?.keys,
           unorderedEquals(['name', 'nik', 'email', 'password']),
         );
-        expect(find.text('Menunggu persetujuan'), findsOneWidget);
-        expect(find.text('Salin ID'), first ? findsOneWidget : findsNothing);
-        expect(storage.values, isEmpty);
-        expect(app.session, isNull);
-        await tester.tap(find.text('Mengerti'));
-        await tester.pumpAndSettle();
-        expect(find.text('Masuk'), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Salin ID'), findsNothing);
+        if (first) {
+          expect(app.ready && app.hr, isTrue);
+          expect(storage.values.containsKey(app.key), isTrue);
+          expect(find.byType(HrdDashboard), findsOneWidget);
+          expect(find.byType(LoginPage), findsNothing);
+        } else {
+          expect(app.session, isNull);
+          expect(storage.values, isEmpty);
+          expect(find.textContaining('Pendaftaran diterima.'), findsOneWidget);
+          expect(find.text('Masuk'), findsOneWidget);
+        }
         expect(find.text('TestAccount!234'), findsNothing);
       },
     );

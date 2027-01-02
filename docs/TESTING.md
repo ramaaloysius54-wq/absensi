@@ -25,7 +25,7 @@ export MYSQL_SERVER_PUBLIC_KEY="$(openssl pkey -pubin -in /path/to/test-mysql/pu
 npm test
 ```
 
-Suite memeriksa pendaftaran HRD, persetujuan pertama yang serentak, penolakan, status menunggu dan pembatasan akses, rotasi sesi, penonaktifan, batas peran, lokasi, pengulangan check-in, ETag, akses bukti, izin, pengumuman, KPI, rekap, koreksi dan pembatalan transaksi payroll ketika perhitungan berbeda.
+Suite memeriksa pendaftaran HRD, pendaftaran awal serentak, login pendaftar pertama dari versi sebelumnya, penolakan, status menunggu dan pembatasan akses, rotasi sesi, penonaktifan, batas peran, lokasi, pengulangan check-in, ETag, akses bukti, izin, pengumuman, KPI, rekap, koreksi dan pembatalan transaksi payroll ketika perhitungan berbeda.
 
 ## Deployment
 
@@ -42,7 +42,7 @@ Workflow memeriksa sertifikat dengan IP SAN dari CA uji dan menjalankan containe
 ## Pemeriksaan di Android fisik sebelum dipakai tim
 
 1. Pasang APK yang ditandatangani dengan keystore perusahaan. Uji login dengan server HTTPS. Tutup dan buka aplikasi lalu keluar. Periksa tombol kembali tidak membuka data lama.
-2. Daftarkan HRD pertama dengan empat kolom. Periksa bahwa login masih menampilkan ID yang sama. Di lingkungan uji, jalankan `node src/activate-first.js` dari `backend/` dengan ID tersebut di stdin. Periksa login setelah aktivasi, lalu ajukan HRD kedua. Pastikan pemohon kedua baru bisa masuk setelah disetujui. Atur titik kantor. Buat dua karyawan uji dengan NIK berbeda di lingkungan pengujian.
+2. Daftarkan HRD pertama dengan empat kolom. Pastikan dasbor langsung tampil. Ajukan akun HRD kedua dan verifikasi bahwa akun tersebut baru bisa masuk setelah disetujui melalui profil HRD aktif. Atur titik kantor. Buat dua karyawan uji dengan NIK berbeda di lingkungan pengujian.
 3. Coba izin GPS ditolak, GPS kurang akurat, di luar radius dan di dalam radius. Uji kamera depan dan pembatalan kamera. Pastikan waktu di server sesuai shift dan hanya satu check-in tercatat.
 4. Kirim bukti sakit JPEG dan PDF. HRD memeriksa pratinjau serta memberi keputusan. Segarkan data karyawan kedua dan pastikan bukti maupun KPI milik karyawan pertama tidak muncul.
 5. Cek perubahan periode, pencarian, CSV, slip PDF dan menu berbagi dengan aplikasi Android lain. Cocokkan perhitungan dengan kebijakan penggajian perusahaan sebelum menyetujui slip.

@@ -77,7 +77,7 @@ class AppController extends ChangeNotifier {
   }
 
   Session? session;
-  PendingHrd? pendingHrd;
+  bool pendingHrd = false;
   Workspace? _data;
   Workspace get data => _data!;
   bool get ready => session != null && _data != null;
@@ -126,7 +126,7 @@ class AppController extends ChangeNotifier {
   }) async {
     if (busy) return;
     busy = true;
-    pendingHrd = null;
+    pendingHrd = false;
     message = null;
     notifyListeners();
     try {
@@ -160,8 +160,8 @@ class AppController extends ChangeNotifier {
               }),
       );
       await _fetch();
-    } on PendingHrd catch (pending) {
-      pendingHrd = pending;
+    } on PendingHrd {
+      pendingHrd = true;
     } catch (e) {
       if (session != null) await expire();
       message = explain(e);

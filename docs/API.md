@@ -19,7 +19,9 @@ Container mendengarkan port 8080. Dalam mode IP, API melayani HTTPS sendiri mela
 
 ## Kontrak
 
-Pendaftaran dan login dengan password yang benar selama menunggu menghasilkan HTTP 202 `{status: "pending", id, first}` tanpa sesi. Permohonan berlaku 7 hari, maksimal 100 permohonan tertunda. Aktivasi pertama dilakukan oleh pemilik repo melalui [GitHub Actions](DEPLOY.md#4-jalankan-dan-periksa). Untuk permohonan berikutnya, HRD aktif memeriksa dan memutuskan lewat aplikasi.
+Pendaftaran HRD pertama di instalasi kosong menghasilkan HTTP 201 dengan sesi aktif. Pembuatan akun, penandaan instalasi dan penerbitan sesi terjadi dalam satu transaksi dengan kunci baris `rh_state`. Jika masih ada permohonan dari versi terdahulu, hanya pemilik permohonan terlama yang belum kedaluwarsa bisa menyelesaikan aktivasi awal dengan password yang benar melalui login atau pengiriman ulang data yang sesuai (HTTP 200).
+
+Pendaftaran tambahan dan login pemohon yang masih menunggu menghasilkan HTTP 202 `{status: "pending", id, first: false}` tanpa sesi. HRD aktif memverifikasi identitas dan menyetujui atau menolak di aplikasi. Permohonan berlaku 7 hari, maksimal 100 permohonan tertunda.
 
 Login akun aktif dan refresh mengembalikan `{id, role, access, refresh}`. Gunakan header `Authorization: Bearer <access>` pada permintaan terautentikasi. Token disimpan di server dalam bentuk ringkasan SHA-256. Masa berlaku akses 15 menit, masa berlaku refresh 14 hari. Setelah refresh berhasil, gunakan pasangan baru. Perubahan password dan nonaktivasi mencabut semua sesi karyawan tersebut.
 

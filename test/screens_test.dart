@@ -66,6 +66,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Selamat datang'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text('Selamat datang')).textAlign,
+          TextAlign.center,
+        );
+        expect(
+          tester.getCenter(find.byType(Brand)).dx,
+          closeTo(size.width / 2, 1),
+        );
         if (shots) {
           await tester.runAsync(() async {
             await precacheImage(
@@ -83,6 +91,14 @@ void main() {
         await tester.tap(find.text('Daftar sebagai HRD'));
         await tester.pumpAndSettle();
         expect(find.text('Daftar HRD'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text('Daftar HRD')).textAlign,
+          TextAlign.center,
+        );
+        expect(
+          tester.getCenter(find.byType(Brand)).dx,
+          closeTo(size.width / 2, 1),
+        );
         expect(find.byType(TextField), findsNWidgets(4));
         expect(find.text('Daftar HRD sekarang'), findsOneWidget);
         if (hr) await snap('register');
@@ -165,6 +181,14 @@ void main() {
         await tester.tap(find.text('Keluar').last);
         await tester.pumpAndSettle();
         expect(find.text('Selamat datang'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text('Selamat datang')).textAlign,
+          TextAlign.center,
+        );
+        expect(
+          tester.getCenter(find.byType(Brand)).dx,
+          closeTo(size.width / 2, 1),
+        );
         expect(prefs.values, isEmpty);
         expect(app.ready, isFalse);
         await tester.pumpWidget(const SizedBox.shrink());

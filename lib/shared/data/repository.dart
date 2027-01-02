@@ -2,9 +2,7 @@ import 'dart:typed_data';
 import '../models/models.dart';
 
 class PendingHrd implements Exception {
-  const PendingHrd(this.id, {required this.first});
-  final String id;
-  final bool first;
+  const PendingHrd();
 }
 
 class Evidence {

@@ -1,5 +1,4 @@
 import 'package:geolocator/geolocator.dart';
-import 'package:flutter/services.dart';
 import '../../shared/widgets/ui.dart';
 import '../../core/security/validation.dart';
 
@@ -43,57 +42,12 @@ class _LoginState extends ConsumerState<LoginPage> {
             ? {'name': clean(name.text), 'nik': clean(nik.text)}
             : null,
       );
-      final receipt = a.pendingHrd;
-      if (!context.mounted || receipt == null) return;
+      if (!context.mounted || !a.pendingHrd) return;
       setState(() {
         registration = false;
         password.clear();
         obscured = true;
       });
-      await showDialog<void>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: const Text('Menunggu persetujuan'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (receipt.first) ...[
-                  const Text(
-                    'Pemilik repositori dapat mengaktifkan akun pertama melalui GitHub Actions → Aktifkan HRD pertama. Salin ID pendaftaran ini untuk memilih akun.',
-                  ),
-                  gap,
-                  SelectableText(receipt.id, style: tileTitle),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: receipt.id));
-                      if (context.mounted) {
-                        toast(context, 'ID pendaftaran disalin.');
-                      }
-                    },
-                    icon: const Icon(Icons.copy_rounded),
-                    label: const Text('Salin ID'),
-                  ),
-                ] else
-                  const Text(
-                    'HRD aktif dapat meninjau permohonan Anda di Profil → Pendaftaran HRD.',
-                  ),
-                gap,
-                const Text(
-                  'Masuk kembali setelah disetujui. Permohonan berlaku 7 hari.',
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d),
-              child: const Text('Mengerti'),
-            ),
-          ],
-        ),
-      );
     }
 
     return Scaffold(
@@ -107,20 +61,19 @@ class _LoginState extends ConsumerState<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Brand(large: true),
-                  ),
-                  const SizedBox(height: 30),
+                  const Center(child: Brand(large: true)),
+                  const SizedBox(height: 20),
                   Text(
                     registration ? 'Daftar HRD' : 'Selamat datang',
+                    textAlign: TextAlign.center,
                     style: heading.copyWith(fontSize: 32),
                   ),
                   const SizedBox(height: 7),
                   Text(
                     registration
-                        ? 'Isi data diri Anda. Akses HRD aktif setelah disetujui.'
+                        ? 'Gunakan email kerja dan NIK Anda.'
                         : 'Masuk untuk mengakses ruang kerja Anda.',
+                    textAlign: TextAlign.center,
                     style: subtle,
                   ),
                   space,
@@ -186,6 +139,13 @@ class _LoginState extends ConsumerState<LoginPage> {
                             ),
                           ),
                         ),
+                        if (a.pendingHrd) ...[
+                          gap,
+                          const Text(
+                            'Pendaftaran diterima. HRD perusahaan perlu menyetujui akun tambahan ini sebelum Anda masuk.',
+                            style: subtle,
+                          ),
+                        ],
                         if (a.message != null) ...[
                           gap,
                           Text(a.message!, style: tileTitle),
@@ -230,7 +190,7 @@ class _LoginState extends ConsumerState<LoginPage> {
                             registration = !registration;
                             a.message = null;
                             password.clear();
-                            a.pendingHrd = null;
+                            a.pendingHrd = false;
                             obscured = true;
                           }),
                     icon: Icon(
