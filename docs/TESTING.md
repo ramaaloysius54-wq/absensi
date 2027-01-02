@@ -57,6 +57,7 @@ Paket universal `com.rhris.app` membutuhkan Android 7.0 (API 24) atau lebih baru
 1. [Build RHRIS Android](../.github/workflows/build-android.yml) memeriksa checksum, isi ZIP, manifest, kode versi, tanda tangan dan keselarasan APK. Skrip [check-native.py](../tool/check-native.py) mencocokkan arsitektur ELF setiap pustaka dengan direktorinya. Untuk pustaka 64-bit, tiap segmen LOAD harus memiliki alignment setidaknya 16 KiB.
 2. [verify-apk.sh](../tool/verify-apk.sh) memulai satu pemeriksaan tanda tangan dari API 23 agar pemeriksa JAR v1 ikut berjalan. Pemeriksaan v2 dan v3 serta verifikasi tiap API 24 hingga 37 dilakukan juga. Angka 23 hanya untuk verifikasi tanda tangan. Batas instalasi APK tetap API 24.
 3. Setelah artefak diunggah, [RHRIS Android compatibility](../.github/workflows/android-compatibility.yml) mengambil file yang sama dan mencatat SHA-256. Setiap job emulator x86_64 membandingkan checksum, mengecek versi OS aktual, menjalankan instalasi bersih, membuka MainActivity, menunggu teks halaman masuk Flutter dan memasang ulang APK yang sama.
+   Jika UI Automator belum mendeteksi teks masuk dan proses aplikasi masih hidup, pengujian mencoba satu kali lagi dengan membuka ulang aplikasi tanpa menghapus data. Aplikasi yang berhenti sendiri, teks masuk yang tetap hilang, atau kegagalan pemasangan akan menggagalkan job.
 4. Tunggu hasil semua job sebelum mendistribusikan artefak. Gagal mengunduh system image atau boot emulator berarti perangkat uji belum siap. Lihat langkah instalasi dan kode kegagalan Android untuk membedakannya dari penolakan APK.
 
 | Versi Android | API |
@@ -76,7 +77,7 @@ Untuk menguji artefak yang sudah ada, pilih **Actions → RHRIS Android compatib
 Di Linux dengan Android SDK Build Tools, binutils dan Python 3, ekstrak artefak ke folder `dist` di root repositori. Sesuaikan angka dengan versionCode APK yang diuji.
 
 ```bash
-APK_BUILD_NUMBER=7 bash tool/verify-apk.sh dist/RHRIS-release.apk
+APK_BUILD_NUMBER=9 bash tool/verify-apk.sh dist/RHRIS-release.apk
 ```
 
 ### Jika pemasangan ditolak

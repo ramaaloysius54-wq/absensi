@@ -105,8 +105,19 @@ echo "Booted Android $release (API $actual)"
 if (( api >= 37 )); then
   "${device[@]}" shell df -k /data
 fi
-"${device[@]}" shell input keyevent KEYCODE_WAKEUP
-"${device[@]}" shell input keyevent 82
+# The new AVD can still be finishing System UI setup at sys.boot_completed.
+# These settings apply only to the disposable emulator selected above.
+prepare_display() {
+  "${device[@]}" shell input keyevent KEYCODE_WAKEUP
+  if (( api >= 26 )); then
+    "${device[@]}" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  fi
+  "${device[@]}" shell input keyevent 82
+}
+prepare_display
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  "${device[@]}" shell settings put global "$scale" 0
+done
 package=com.rhris.app
 if "${device[@]}" shell pm list packages "$package" | grep -Fxq "package:$package"; then
   echo 'Expected an emulator without RHRIS installed.'
@@ -115,28 +126,46 @@ fi
 echo "Installing $(sha256sum "$apk" | cut -d ' ' -f1) on Android $release (API $actual)"
 "${device[@]}" install --no-streaming "$apk"
 "${device[@]}" shell pm path "$package" | grep -F '/base.apk'
-"${device[@]}" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/rhris-launch.log"
-grep -q 'Status: ok' "$RUNNER_TEMP/rhris-launch.log"
-# Wait for Flutter to paint the login screen, beyond the native splash.
-for attempt in $(seq 1 12); do
-  sleep 2
-  "${device[@]}" shell pidof "$package" >/dev/null || { echo "::error::RHRIS stopped on API $api"; exit 1; }
-  # The first boot can put the launcher or keyguard over the running app.
-  # Bring the same task back once. Still require the actual Flutter login text.
-  if (( attempt == 5 )); then
-    "${device[@]}" shell input keyevent KEYCODE_WAKEUP
-    "${device[@]}" shell input keyevent 82
-    "${device[@]}" shell am start -W -n "$package/.MainActivity"
+launch_app() {
+  "${device[@]}" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/rhris-launch.log"
+  grep -q 'Status: ok' "$RUNNER_TEMP/rhris-launch.log"
+}
+# Startup status alone is not evidence of a Flutter frame. The first use of
+# UIAutomator on a new AVD can attach before Flutter exposes its semantics.
+# Retry one cold start only for a live process with no readable login text.
+launch_app
+for pass in 1 2; do
+  if (( pass == 2 )); then
+    "${device[@]}" shell pidof "$package" >/dev/null || { echo '::error::RHRIS exited before retry'; exit 1; }
+    echo "No readable login yet on API $api. Relaunching once without clearing app data."
+    "${device[@]}" shell am force-stop "$package"
+    prepare_display
+    launch_app
   fi
-  timeout 12 "${device[@]}" shell uiautomator dump /sdcard/rhris.xml >/dev/null || continue
-  ui=$("${device[@]}" exec-out cat /sdcard/rhris.xml)
-  if grep -Eq 'Selamat datang|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$ui"; then
-    echo "Android $release API $api fresh install and Flutter login screen verified."
-    "${device[@]}" install -r --no-streaming "$apk"
-    (cd "$(dirname "$apk")" && sha256sum -c SHA256SUMS)
-    echo "Android $release · API $api · Clean installation, login screen and reinstallation passed." >> "$GITHUB_STEP_SUMMARY"
-    exit 0
-  fi
+  for attempt in {1..12}; do
+    sleep 2
+    "${device[@]}" shell pidof "$package" >/dev/null || { echo "::error::RHRIS stopped on API $api"; exit 1; }
+    if (( attempt == 5 )); then
+      prepare_display
+      launch_app
+    fi
+    # A separate path prevents reuse of a stale hierarchy after a failed dump.
+    xml="/sdcard/rhris-$pass-$attempt.xml"
+    timeout 12 "${device[@]}" shell uiautomator dump "$xml" >/dev/null || continue
+    ui=$(timeout 6 "${device[@]}" exec-out cat "$xml") || continue
+    if grep -Fq "package=\"$package\"" <<<"$ui" &&
+       grep -Eq 'Selamat datang|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$ui"; then
+      echo "Android $release API $api fresh install and Flutter login screen verified."
+      "${device[@]}" install -r --no-streaming "$apk"
+      (cd "$(dirname "$apk")" && sha256sum -c SHA256SUMS)
+      echo "Android $release · API $api · Clean installation, login screen and reinstallation passed." >> "$GITHUB_STEP_SUMMARY"
+      exit 0
+    fi
+    if (( attempt == 1 || attempt == 12 )); then
+      echo "Waiting for Flutter login on API $api (launch $pass, attempt $attempt)"
+      timeout 6 "${device[@]}" shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+    fi
+  done
 done
 echo '::error::The login screen did not appear in the accessibility tree.'
 exit 1
