@@ -8,13 +8,42 @@ on:
       - 'deploy/**'
       - '.github/workflows/backend-production.yml'
   workflow_dispatch:
+    inputs:
+      login_check_only:
+        description: Check deployed login dependencies without a rollout
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: rhris-backend-production
   cancel-in-progress: false
 jobs:
+  login-health:
+    name: Check login dependencies (read only)
+    if: github.ref == 'refs/heads/main' && (inputs.login_check_only || startsWith(github.event.head_commit.message, 'check(login):'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare SSH
+        run: |
+          if ! command -v sshpass >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends sshpass
+          fi
+      - name: Check API readiness and database response types
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME || secrets.VPS_USER || vars.VPS_USERNAME || vars.VPS_USER }}
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOST || secrets.SSH_KNOWN_HOSTS || secrets.VPS_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          API_URL: ${{ vars.API_URL }}
+        run: bash deploy/check-login.sh
   verify:
+    if: ${{ !inputs.login_check_only && !startsWith(github.event.head_commit.message, 'check(login):') }}
     name: Test MySQL and build API
     runs-on: ubuntu-24.04
     timeout-minutes: 18
