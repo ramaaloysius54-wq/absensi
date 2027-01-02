@@ -59,6 +59,12 @@ class ApiRepository implements Repository {
   int _readVersion = 0;
   Future<Session> _auth(String action, Json input) async {
     final res = await raw.post<Json>('auth/$action', data: input);
+    if (res.statusCode == 202 && res.data?['status'] == 'pending') {
+      throw PendingHrd(
+        res.data!['id'] as String,
+        first: res.data!['first'] == true,
+      );
+    }
     final s = Session.fromJson(res.data!);
     require(
       ['hrd', 'employee'].contains(s.role) &&
@@ -72,12 +78,19 @@ class ApiRepository implements Repository {
   @override
   Future<Session> register(Json input) => _auth('register-hrd', input);
   @override
-  Future<String> invite() async =>
-      (await dio.post<Json>(
-            'hrd/invite',
-            data: <String, dynamic>{},
-          )).data!['code']
-          as String;
+  Future<List<Json>> hrdRequests() async {
+    final res = await dio.get<Json>('hrd/requests');
+    return (res.data!['items'] as List).cast<Json>();
+  }
+
+  @override
+  Future<void> reviewHrd(String id, bool approve) async {
+    await dio.post<void>(
+      'hrd/requests/review',
+      data: {'id': id, 'approve': approve},
+    );
+  }
+
   @override
   Future<Json> report(String month) async =>
       (await dio.get<Json>('reports', queryParameters: {'month': month})).data!;

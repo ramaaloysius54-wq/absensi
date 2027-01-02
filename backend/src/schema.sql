@@ -16,9 +16,10 @@ CREATE TABLE IF NOT EXISTS rh_sessions (
  uid CHAR(36) NOT NULL, valid_until BIGINT NOT NULL, renew_until BIGINT NOT NULL,
  FOREIGN KEY(uid) REFERENCES rh_users(id), INDEX(renew_until)
 ) ENGINE=InnoDB;
-CREATE TABLE IF NOT EXISTS rh_invites (
- code_hash BINARY(32) PRIMARY KEY, issuer CHAR(36) NOT NULL, expires BIGINT NOT NULL,
- FOREIGN KEY(issuer) REFERENCES rh_users(id), INDEX(expires)
+CREATE TABLE IF NOT EXISTS rh_hrd_requests (
+ id CHAR(36) PRIMARY KEY, nik VARCHAR(32) UNIQUE NOT NULL, email VARCHAR(190) UNIQUE NOT NULL,
+ display_name VARCHAR(120) NOT NULL, password_hash VARCHAR(180) NOT NULL,
+ submitted BIGINT NOT NULL, expires BIGINT NOT NULL, INDEX (expires)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS rh_commands (
  uid CHAR(36) NOT NULL, request_id CHAR(36) NOT NULL, action VARCHAR(40) NOT NULL, expires BIGINT NOT NULL,

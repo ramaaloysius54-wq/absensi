@@ -1,7 +1,7 @@
 import { build } from './app.js';
 import { connect, init, cleanup } from './db.js';
 const env = process.env;
-if (!env.MYSQL_PASSWORD || !env.HRD_REGISTER_CODE || env.HRD_REGISTER_CODE.length < 24)
+if (!env.MYSQL_PASSWORD)
   throw Error('Configuration incomplete');
 const pool = connect(env);
 try {

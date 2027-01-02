@@ -1,4 +1,5 @@
 import 'package:geolocator/geolocator.dart';
+import 'package:flutter/services.dart';
 import '../../shared/widgets/ui.dart';
 import '../../core/security/validation.dart';
 
@@ -12,8 +13,7 @@ class _LoginState extends ConsumerState<LoginPage> {
   final user = TextEditingController(),
       password = TextEditingController(),
       name = TextEditingController(),
-      nik = TextEditingController(),
-      code = TextEditingController();
+      nik = TextEditingController();
   final server = TextEditingController();
   @override
   void initState() {
@@ -24,7 +24,7 @@ class _LoginState extends ConsumerState<LoginPage> {
   bool registration = false, obscured = true;
   @override
   void dispose() {
-    for (final f in [user, password, name, nik, code, server]) {
+    for (final f in [user, password, name, nik, server]) {
       f.dispose();
     }
     super.dispose();
@@ -33,18 +33,69 @@ class _LoginState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final a = ref.watch(appProvider);
-    void submit() => a.login(
-      user.text,
-      password.text,
-      url: server.text,
-      registration: registration
-          ? {
-              'name': clean(name.text),
-              'nik': clean(nik.text),
-              'code': code.text.trim(),
-            }
-          : null,
-    );
+    Future<void> submit() async {
+      FocusScope.of(context).unfocus();
+      await a.login(
+        user.text,
+        password.text,
+        url: server.text,
+        registration: registration
+            ? {'name': clean(name.text), 'nik': clean(nik.text)}
+            : null,
+      );
+      final receipt = a.pendingHrd;
+      if (!context.mounted || receipt == null) return;
+      setState(() {
+        registration = false;
+        password.clear();
+        obscured = true;
+      });
+      await showDialog<void>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Menunggu persetujuan'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (receipt.first) ...[
+                  const Text(
+                    'Pemilik repositori dapat mengaktifkan akun pertama melalui GitHub Actions → Aktifkan HRD pertama. Salin ID pendaftaran ini untuk memilih akun.',
+                  ),
+                  gap,
+                  SelectableText(receipt.id, style: tileTitle),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: receipt.id));
+                      if (context.mounted) {
+                        toast(context, 'ID pendaftaran disalin.');
+                      }
+                    },
+                    icon: const Icon(Icons.copy_rounded),
+                    label: const Text('Salin ID'),
+                  ),
+                ] else
+                  const Text(
+                    'HRD aktif dapat meninjau permohonan Anda di Profil → Pendaftaran HRD.',
+                  ),
+                gap,
+                const Text(
+                  'Masuk kembali setelah disetujui. Permohonan berlaku 7 hari.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Mengerti'),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -68,7 +119,7 @@ class _LoginState extends ConsumerState<LoginPage> {
                   const SizedBox(height: 7),
                   Text(
                     registration
-                        ? 'Gunakan kode undangan satu kali dari pengelola.'
+                        ? 'Isi data diri Anda. Akses HRD aktif setelah disetujui.'
                         : 'Masuk untuk mengakses ruang kerja Anda.',
                     style: subtle,
                   ),
@@ -135,16 +186,6 @@ class _LoginState extends ConsumerState<LoginPage> {
                             ),
                           ),
                         ),
-                        if (registration) ...[
-                          gap,
-                          Field(
-                            'Kode undangan HRD',
-                            code,
-                            max: 128,
-                            secret: true,
-                            prefix: Icons.key_outlined,
-                          ),
-                        ],
                         if (a.message != null) ...[
                           gap,
                           Text(a.message!, style: tileTitle),
@@ -165,7 +206,7 @@ class _LoginState extends ConsumerState<LoginPage> {
                                     Flexible(
                                       child: Text(
                                         registration
-                                            ? 'Buat akun HRD'
+                                            ? 'Daftar HRD sekarang'
                                             : 'Masuk',
                                       ),
                                     ),
@@ -189,7 +230,7 @@ class _LoginState extends ConsumerState<LoginPage> {
                             registration = !registration;
                             a.message = null;
                             password.clear();
-                            code.clear();
+                            a.pendingHrd = null;
                             obscured = true;
                           }),
                     icon: Icon(
@@ -345,34 +386,6 @@ class _OfficeState extends ConsumerState<OfficePage> {
   }
 }
 
-Future<void> newInvitation(BuildContext context, AppController a) async {
-  final code = await a.repo.invite();
-  if (!context.mounted || !a.hr) return;
-  await showDialog<void>(
-    context: context,
-    builder: (d) => AlertDialog(
-      title: const Text('Undangan HRD'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Bagikan hanya kepada HRD tepercaya. Kode ini berlaku 15 menit untuk satu pendaftaran.',
-          ),
-          gap,
-          SelectableText(code, style: tileTitle),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(d).pop(),
-          child: const Text('Tutup'),
-        ),
-      ],
-    ),
-  );
-}
-
 class MorePage extends ConsumerWidget {
   const MorePage({super.key});
   @override
@@ -442,10 +455,10 @@ class ProfilePage extends ConsumerWidget {
       if (a.hr) ...[
         gap,
         const Menu(Icons.pin_drop_outlined, 'Lokasi kantor', '/office'),
-        OutlinedButton.icon(
-          onPressed: () => commit(context, () => newInvitation(context, a)),
-          icon: const Icon(Icons.key_rounded),
-          label: const Text('Buat undangan HRD'),
+        const Menu(
+          Icons.manage_accounts_outlined,
+          'Pendaftaran HRD',
+          '/hrd-requests',
         ),
       ],
       space,
@@ -476,6 +489,127 @@ class LogoutButton extends ConsumerWidget {
             },
       icon: const Icon(Icons.logout_rounded),
       label: const Text('Keluar'),
+    );
+  }
+}
+
+class HrdRequestsPage extends ConsumerStatefulWidget {
+  const HrdRequestsPage({super.key});
+
+  @override
+  ConsumerState<HrdRequestsPage> createState() => _HrdRequestsState();
+}
+
+class _HrdRequestsState extends ConsumerState<HrdRequestsPage> {
+  bool working = false;
+  late Future<List<Json>> items;
+
+  @override
+  void initState() {
+    super.initState();
+    items = ref.read(appProvider).repo.hrdRequests();
+  }
+
+  Future<void> refresh() async {
+    final next = ref.read(appProvider).repo.hrdRequests();
+    setState(() {
+      items = next;
+    });
+    try {
+      await next;
+    } catch (_) {
+      // The FutureBuilder displays the failure with a retry action.
+    }
+  }
+
+  Future<void> review(Json row, bool approve) async {
+    if (working) return;
+    final action = approve ? 'Setujui' : 'Tolak';
+    final ok = await ask(
+      context,
+      '$action pendaftaran HRD?',
+      approve
+          ? "Pastikan identitas ${row['name']} (${row['nik']}) sudah diverifikasi. Akun ini akan mendapat akses ke data karyawan dan gaji."
+          : "Permohonan ${row['name']} akan dihapus. Pemohon dapat mendaftar kembali.",
+      action,
+    );
+    if (!ok || !mounted || working) return;
+    setState(() => working = true);
+    final repo = ref.read(appProvider).repo;
+    await commit(
+      context,
+      () => repo.reviewHrd(row['id'] as String, approve),
+      success: approve ? 'Akun HRD diaktifkan.' : 'Pendaftaran ditolak.',
+    );
+    if (!mounted) return;
+    setState(() => working = false);
+    await refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = ref.watch(appProvider);
+    if (!app.ready || !app.hr) return const SizedBox.shrink();
+    return FutureBuilder<List<Json>>(
+      future: items,
+      builder: (context, snapshot) => PageViewBody(
+        'Pendaftaran HRD',
+        [
+          const Text(
+            'Periksa nama, NIK, dan email sebelum memberi akses HRD.',
+            style: subtle,
+          ),
+          gap,
+          if (snapshot.connectionState != ConnectionState.done)
+            const Loading()
+          else if (snapshot.hasError) ...[
+            Empty(explain(snapshot.error!)),
+            TextButton(onPressed: refresh, child: const Text('Coba lagi')),
+          ] else if (snapshot.data!.isEmpty)
+            const Empty(
+              'Tidak ada pendaftaran yang menunggu.',
+              icon: Icons.how_to_reg_outlined,
+            )
+          else
+            for (final row in snapshot.data!) ...[
+              Panel(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(row['name'] as String, style: titleStyle),
+                    gap,
+                    Detail('NIK', row['nik'] as String),
+                    Detail('Email', row['email'] as String),
+                    gap,
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: working ? null : () => review(row, false),
+                          child: const Text('Tolak'),
+                        ),
+                        FilledButton(
+                          onPressed: working ? null : () => review(row, true),
+                          child: const Text('Setujui'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              gap,
+            ],
+        ],
+        onRefresh: refresh,
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang',
+            onPressed: working ? null : refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
     );
   }
 }

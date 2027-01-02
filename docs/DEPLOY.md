@@ -42,9 +42,8 @@ Buka **[Settings → Secrets and variables → Actions](https://github.com/ramaa
 | SSH_KNOWN_HOST | Baris known_hosts atau kunci publik SSH host yang diverifikasi dari konsol VPS. Alias SSH_KNOWN_HOSTS dan VPS_KNOWN_HOSTS juga didukung |
 | MYSQL_USER | Akun khusus untuk database hris |
 | MYSQL_PASSWORD | Password akun aplikasi MySQL |
-| HRD_REGISTER_CODE | Kode acak awal 24–128 karakter. Hanya berlaku sekali untuk HRD pertama |
 
-Nama pengguna dan kunci host boleh diatur di [Actions Variables](https://github.com/ramaaloysius54-wq/absensi/settings/variables/actions) sebagai `VPS_USERNAME` dan `SSH_KNOWN_HOSTS`. Selalu simpan password dan kode registrasi sebagai secret. Variabel opsional `FILE_QUOTA_MB` mengatur batas seluruh isi lampiran. Bawaan 2048 MiB. Lihat [signing](SIGNING.md) untuk empat secret Android.
+Nama pengguna dan kunci host boleh diatur di [Actions Variables](https://github.com/ramaaloysius54-wq/absensi/settings/variables/actions) sebagai `VPS_USERNAME` dan `SSH_KNOWN_HOSTS`. Selalu simpan password sebagai secret. Variabel opsional `FILE_QUOTA_MB` mengatur batas seluruh isi lampiran. Bawaan 2048 MiB. Lihat [signing](SIGNING.md) untuk empat secret Android.
 
 Di **konsol VPS tepercaya**, ganti `IP_VPS` dengan alamat yang sama dengan `VPS_HOST`. Salin satu baris keluaran ke `SSH_KNOWN_HOST`. File yang dipakai berakhiran `.pub`. Jangan menyalin private key. Gunakan akun SSH yang bisa menjalankan skrip deployment sebagai root atau dengan `sudo -n`. Node harus memiliki kubectl dan ctr dalam namespace containerd `k8s.io` atau utilitas k3s, serta openssl, flock, gzip, dan tar.
 
@@ -57,7 +56,9 @@ awk '{print "IP_VPS", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
 1. Di **Actions → RHRIS API · MySQL & Kubernetes**, pilih **Run workflow** pada `main`. Perubahan kode backend, k8s, deploy atau workflow itu di `main` dan `release` juga memicu build.
 2. Baca ringkasan dan status **Deploy API to VPS**. *Skipped* berarti pod belum diterapkan oleh run itu. Bila deployment sukses, periksa hasil pemeriksaan HTTPS. Readiness memeriksa tabel di MySQL.
 3. Di **Actions → Build RHRIS Android**, jalankan **Run workflow** pada `main`. Pastikan di mode IP ringkasan menyebut sertifikat publik VPS. Unduh **RHRIS-Android**, periksa SHA256SUMS dan pasang `RHRIS-release.apk`.
-4. HRD pertama membuka **Daftar sebagai HRD** lalu memakai kode awal. HRD mengatur lokasi kantor sebelum karyawan melakukan presensi. HRD berikutnya masuk menggunakan kode undangan melalui profil HRD yang sudah aktif.
+4. Pemilik repo mendaftarkan akun di aplikasi lewat **Daftar sebagai HRD** lalu mengetuk **Salin ID** di dialog **Menunggu persetujuan**. Jika dialog tertutup, masuk dengan kredensial yang sama untuk membukanya kembali.
+5. Di [Aktifkan HRD pertama](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/activate-hrd.yml), pemilik repo memilih **Run workflow** dengan branch `main`. Tempel hanya ID permohonan sendiri pada `request_id` dan jalankan. Jangan masukkan password. Workflow memakai koneksi SSH deployment yang sudah ada untuk memanggil `node src/activate-first.js` di pod API. Server memeriksa bahwa belum ada HRD dalam transaksi MySQL. Jika sudah pernah diaktifkan, lewati langkah ini.
+6. Setelah aktivasi, masuk di aplikasi dan atur **Profil → Lokasi kantor**. Untuk permohonan berikutnya, HRD aktif memverifikasi identitas lalu memilih **Setujui** atau **Tolak** di **Profil → Pendaftaran HRD**. Permohonan yang ditolak atau kedaluwarsa setelah 7 hari bisa diajukan kembali.
 
 Periksa dari VPS yang menggunakan mode IP. Ganti `IP_VPS` sebelum menjalankan.
 

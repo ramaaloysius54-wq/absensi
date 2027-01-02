@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = ("VPS_HOST", "VPS_USERNAME", "VPS_PASSWORD", "SSH_KNOWN_HOSTS",
-            "MYSQL_USER", "MYSQL_PASSWORD", "HRD_REGISTER_CODE")
+            "MYSQL_USER", "MYSQL_PASSWORD")
 
 
 def valid(value, regex, field):
@@ -77,9 +77,7 @@ def manifest(env):
 
 
 def runtime(env):
-    values = {key: env[key] for key in ("MYSQL_USER", "MYSQL_PASSWORD", "HRD_REGISTER_CODE")}
-    if not 24 <= len(values["HRD_REGISTER_CODE"]) <= 128 or values["HRD_REGISTER_CODE"].strip() != values["HRD_REGISTER_CODE"]:
-        raise SystemExit("HRD_REGISTER_CODE must be 24-128 characters without surrounding spaces")
+    values = {key: env[key] for key in ("MYSQL_USER", "MYSQL_PASSWORD")}
     if not domain(env):
         try:
             ipaddress.IPv4Address(env["VPS_HOST"])

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { build } from '../src/app.js';
+import { activateFirst } from '../src/auth.js';
 import { init, connect, query } from '../src/db.js';
 import { day, endOf } from '../src/common.js';
 
@@ -13,7 +14,7 @@ test('WIB and cross-midnight shift', () => {
 
 test('RHRIS API on isolated MySQL', async (t) => {
   assert.equal(process.env.MYSQL_HOST, '127.0.0.1', 'Only use a disposable MySQL on loopback');
-  const env = { ...process.env, HRD_REGISTER_CODE: randomBytes(32).toString('hex') };
+  const env = process.env;
   const pool = connect(env),
     q = query(pool);
   t.after(() => pool.end());
@@ -52,6 +53,7 @@ test('RHRIS API on isolated MySQL', async (t) => {
     }
     const r = await api.inject({
       url: '/v1/' + action,
+      remoteAddress: /^EMP|^test@example/.test(data?.username ?? '') ? '192.0.2.10' : '127.0.0.1',
       method: data === undefined ? 'GET' : 'POST',
       payload,
       headers,
@@ -86,22 +88,43 @@ test('RHRIS API on isolated MySQL', async (t) => {
     name: 'Manager',
     email: 'manager@example.org',
     password: secret,
-    code: env.HRD_REGISTER_CODE,
   };
   const gps = { latitude: -6.2, longitude: 106.8, accuracy: 10, shift: 'pagi' };
   let hr, emp, other;
-  await t.test('HRD registration, single-use invite and session rotation', async () => {
+  await t.test('Code-free HRD signup requires approval before a session is issued', async () => {
     await send('auth/register-hrd', null, { ...reg, code: randomUUID() }, 422);
-    hr = await send('auth/register-hrd', null, reg, 200);
-    await send('auth/register-hrd', null, reg, 422);
-    const { code } = await send('hrd/invite', hr, {}, 200);
-    const mgr = await send(
-      'auth/register-hrd',
-      null,
-      { ...reg, nik: 'HR456', email: 'second@example.org', code },
-      200,
-    );
-    await send('auth/register-hrd', null, { ...reg, code }, 422);
+    await send('auth/register-hrd', null, { ...reg, role:'hrd' }, 422);
+    const receipt = await send('auth/register-hrd', null, reg, 202);
+    assert.equal(receipt.first, true);
+    assert.equal(receipt.access, undefined);
+    assert.deepEqual(await login(reg.nik, 202), receipt);
+    await send('auth/login', null, {username:reg.email,password:'wrong'}, 401);
+    await send('auth/register-hrd', null, reg, 409);
+    await send('hrd/requests', null, undefined, 401);
+    await send('hrd/requests/review', null, {id:receipt.id,approve:true}, 401);
+    assert.equal((await q('SELECT COUNT(*) AS n FROM rh_sessions'))[0].n,0);
+    const race = await Promise.allSettled([activateFirst(pool,receipt.id,time),activateFirst(pool,receipt.id,time)]);
+    assert.equal(race.filter((v) => v.status === 'fulfilled').length, 1);
+    hr = await login(reg.email);
+    assert.equal(hr.role,'hrd');
+    const second = { ...reg, nik:'HR456', email:'second@example.org' };
+    const otherReceipt = await send('auth/register-hrd', null, second, 202);
+    assert.equal(otherReceipt.first,false);
+    await assert.rejects(activateFirst(pool,otherReceipt.id,time), {status:409});
+    const queued = await send('hrd/requests',hr,undefined,200);
+    assert.deepEqual(queued.items.map((item)=>item.id),[otherReceipt.id]);
+    assert.equal(queued.items[0].password_hash,undefined);
+    await send('hrd/requests/review',hr,{id:otherReceipt.id,approve:false});
+    await login(second.nik,401);
+    const renewed=await send('auth/register-hrd',null,second,202);
+    assert.notEqual(renewed.id,otherReceipt.id);
+    await send('hrd/requests/review',hr,{id:renewed.id,approve:true});
+    await send('hrd/requests/review',hr,{id:renewed.id,approve:true},409);
+    assert.equal((await send('hrd/requests',hr,undefined,200)).items.length,0);
+    assert.equal((await read(hr)).employees.length,0);
+  });
+  await t.test('HRD session rotation after approval',async () => {
+    const mgr = await login('HR456');
     const fresh = await send('auth/refresh', null, { refresh: mgr.refresh }, 200);
     await send('auth/refresh', null, { refresh: mgr.refresh }, 401);
     await send('auth/logout', fresh, { refresh: fresh.refresh });
@@ -115,6 +138,8 @@ test('RHRIS API on isolated MySQL', async (t) => {
     await send('employees/save', hr, { employee: second, password: secret });
     other = await login(second.nik);
     emp = await login(person.email);
+    await send('hrd/requests',emp,undefined,403);
+    await send('hrd/requests/review',emp,{id:randomUUID(),approve:true},403);
     assert.equal((await read(emp)).employees.length, 1);
     await send('employees/save', emp, { employee: person }, 403);
     await send('shifts/assign', hr, {

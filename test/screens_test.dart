@@ -83,6 +83,8 @@ void main() {
         await tester.tap(find.text('Daftar sebagai HRD'));
         await tester.pumpAndSettle();
         expect(find.text('Daftar HRD'), findsOneWidget);
+        expect(find.byType(TextField), findsNWidgets(4));
+        expect(find.text('Daftar HRD sekarang'), findsOneWidget);
         if (hr) await snap('register');
         await tester.ensureVisible(find.text('Kembali ke login'));
         await tester.tap(find.text('Kembali ke login'));
@@ -103,6 +105,7 @@ void main() {
         final routes = hr
             ? [
                 '/office',
+                '/hrd-requests',
                 '/employees',
                 '/employees/new',
                 '/employees/e001',

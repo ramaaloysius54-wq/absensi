@@ -122,7 +122,7 @@ export async function build(pool, env, now = Date.now) {
   };
   api.get('/readyz', { config: { rateLimit: false } }, ready);
   api.get('/v1/readyz', ready);
-  authentication(api, pool, env, now);
+  authentication(api, pool, now);
   api.get('/v1/workspace', async (req, res) => {
     const t = now();
     const result = await transaction(pool, async (q) => {

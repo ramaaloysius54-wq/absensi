@@ -77,7 +77,7 @@ export async function cleanup(pool) {
   for (const [table, col] of [
     ['rh_sessions', 'renew_until'],
     ['rh_commands', 'expires'],
-    ['rh_invites', 'expires'],
+    ['rh_hrd_requests', 'expires'],
   ]) {
     await pool.execute('DELETE FROM ' + table + ' WHERE ' + col + ' < ? LIMIT 2000', [Date.now()]);
   }

@@ -77,6 +77,7 @@ class AppController extends ChangeNotifier {
   }
 
   Session? session;
+  PendingHrd? pendingHrd;
   Workspace? _data;
   Workspace get data => _data!;
   bool get ready => session != null && _data != null;
@@ -125,6 +126,7 @@ class AppController extends ChangeNotifier {
   }) async {
     if (busy) return;
     busy = true;
+    pendingHrd = null;
     message = null;
     notifyListeners();
     try {
@@ -141,10 +143,8 @@ class AppController extends ChangeNotifier {
           'Lengkapi nama, email dan NIK.',
         );
         require(
-          password.length >= 10 &&
-              password.length <= 128 &&
-              registration['code'].length >= 24,
-          'Gunakan password minimal 10 karakter dan kode undangan valid.',
+          password.length >= 10 && password.length <= 128,
+          'Gunakan password 10–128 karakter.',
         );
       }
       await configure(url);
@@ -153,12 +153,15 @@ class AppController extends ChangeNotifier {
         registration == null
             ? await repo.login(u, password)
             : await repo.register({
-                ...registration,
+                'nik': registration['nik'],
+                'name': registration['name'],
                 'email': u,
                 'password': password,
               }),
       );
       await _fetch();
+    } on PendingHrd catch (pending) {
+      pendingHrd = pending;
     } catch (e) {
       if (session != null) await expire();
       message = explain(e);

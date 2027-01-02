@@ -35,6 +35,8 @@ void main() {
     expect(guard(true, false, '/kpi'), isNull);
     expect(guard(true, false, '/office'), '/employee');
     expect(guard(true, true, '/office'), isNull);
+    expect(guard(true, false, '/hrd-requests'), '/employee');
+    expect(guard(true, true, '/hrd-requests'), isNull);
   });
   test('CSV contains grades and escapes formulas and double quotes', () {
     final csv = reportCsv(

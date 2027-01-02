@@ -11,8 +11,7 @@ cd backend
 npm ci
 export MYSQL_HOST=localhost MYSQL_SOCKET=/run/mysqld/mysqld.sock MYSQL_USER=rhris_app
 read -rsp "Password MySQL: " MYSQL_PASSWORD && echo
-read -rsp "Kode awal HRD: " HRD_REGISTER_CODE && echo
-export MYSQL_PASSWORD HRD_REGISTER_CODE
+export MYSQL_PASSWORD
 npm start
 ```
 
@@ -20,15 +19,18 @@ Container mendengarkan port 8080. Dalam mode IP, API melayani HTTPS sendiri mela
 
 ## Kontrak
 
-Login, registrasi dan refresh mengembalikan `{id, role, access, refresh}`. Gunakan header `Authorization: Bearer <access>` pada permintaan terautentikasi. Token disimpan di server dalam bentuk ringkasan SHA-256. Masa berlaku akses 15 menit, masa berlaku refresh 14 hari. Setelah refresh berhasil, gunakan pasangan baru. Perubahan password dan nonaktivasi mencabut semua sesi karyawan tersebut.
+Pendaftaran dan login dengan password yang benar selama menunggu menghasilkan HTTP 202 `{status: "pending", id, first}` tanpa sesi. Permohonan berlaku 7 hari, maksimal 100 permohonan tertunda. Aktivasi pertama dilakukan oleh pemilik repo melalui [GitHub Actions](DEPLOY.md#4-jalankan-dan-periksa). Untuk permohonan berikutnya, HRD aktif memeriksa dan memutuskan lewat aplikasi.
+
+Login akun aktif dan refresh mengembalikan `{id, role, access, refresh}`. Gunakan header `Authorization: Bearer <access>` pada permintaan terautentikasi. Token disimpan di server dalam bentuk ringkasan SHA-256. Masa berlaku akses 15 menit, masa berlaku refresh 14 hari. Setelah refresh berhasil, gunakan pasangan baru. Perubahan password dan nonaktivasi mencabut semua sesi karyawan tersebut.
 
 | Metode dan rute | Akses | Isi atau hasil |
 | --- | --- | --- |
-| POST /auth/register-hrd | Kode awal atau undangan | name, nik, email, password, code. Peran ditentukan server |
+| POST /auth/register-hrd | Publik, akses terkontrol | name, nik, email, password. Peran ditentukan server |
 | POST /auth/login | Publik | username berupa email atau NIK, password |
 | POST /auth/refresh | Pemilik sesi | refresh |
 | POST /auth/logout | Pemilik sesi | refresh, hasil 204 |
-| POST /hrd/invite | HRD | Objek kosong, hasil code. Hanya sekali pakai selama 15 menit |
+| GET /hrd/requests | HRD | Daftar pendaftaran yang menunggu persetujuan |
+| POST /hrd/requests/review | HRD | id, approve (boolean). Persetujuan mengaktifkan akun, penolakan menghapus permohonan |
 | GET /workspace | Sesi aktif | name, office, employees, shifts, roster, attendance, sick, notices, slips, kpis |
 | GET /reports?month=YYYY-MM | Sesi aktif | Rekap rows dan kpis sesuai peran |
 | GET /files/:key | Pemilik, HRD, atau pembaca pengumuman aktif | JPEG atau PDF |
@@ -50,10 +52,10 @@ Nilai KPI adalah bilangan bulat 0–100. HRD dapat mengganti penilaian untuk pas
 
 ## Pembatasan dan biaya sumber daya
 
-- API memeriksa otorisasi dan cakupan data di tiap rute. Data karyawan biasa dibatasi menurut ID sesi. Mode IP memakai alamat klien langsung. Mode domain memercayai satu reverse proxy dan memerlukan pembatasan akses langsung menuju pod. Batas umum 180 permintaan per menit, untuk login, registrasi, dan undangan masing-masing 10 per menit per alamat.
+- API memeriksa otorisasi dan cakupan data di tiap rute. Data karyawan biasa dibatasi menurut ID sesi. Mode IP memakai alamat klien langsung. Mode domain memercayai satu reverse proxy dan memerlukan pembatasan akses langsung menuju pod. Batas umum 180 permintaan per menit, untuk login, registrasi, dan peninjauan HRD masing-masing 10 per menit per alamat.
 - Password minimal 10 karakter. Penyimpanan memakai scrypt dengan salt acak dan maksimum dua derivasi aktif. Pembacaan API memakai pool maksimum lima koneksi. Transaksi penulisan diserialkan melalui satu baris revisi, sesuai target satu pod dan tim kecil. Pantau latensi sebelum menambah replika.
 - `If-None-Match` mendukung respons 304 pada workspace yang belum berubah. Riwayat presensi cepat dimuat dari awal dua bulan lalu, jadwal sampai 62 hari mendatang, slip selama 12 bulan, maksimal 100 pengumuman terbaru. Rekap bulan lama memakai endpoint terpisah. Data lama di MySQL tidak otomatis dihapus.
 - Berkas disimpan dalam tabel `rh_files` di luar respons dashboard. Foto dikodekan ulang di server, sisi terpanjang selfie 800 piksel dan bukti 1.440 piksel. Verifikasi format PDF dasar tidak menggantikan pemeriksaan malware. Wajib batasi akses dan gunakan kebijakan penyimpanan bukti yang disetujui organisasi.
-- Batas akumulasi isi lampiran 2.048 MiB per instalasi secara bawaan. Setelah penuh permintaan lampiran baru ditolak dengan 507. Ini bukan batas total ukuran database, indeks, log MySQL, atau cadangan. Tinjau kapasitas sebelum penuh. Tidak ada penghapusan otomatis bukti medis atau data payroll. Sesi, undangan dan kunci idempotensi kedaluwarsa dibersihkan per jam dalam kelompok hingga 2.000 baris per tabel.
+- Batas akumulasi isi lampiran 2.048 MiB per instalasi secara bawaan. Setelah penuh permintaan lampiran baru ditolak dengan 507. Ini bukan batas total ukuran database, indeks, log MySQL, atau cadangan. Tinjau kapasitas sebelum penuh. Tidak ada penghapusan otomatis bukti medis atau data payroll. Sesi, permohonan HRD dan kunci idempotensi kedaluwarsa dibersihkan per jam dalam kelompok hingga 2.000 baris per tabel.
 - Server memvalidasi akurasi GPS maksimal 50 m, koordinat dan radius kantor. Jam, status serta durasi dihitung oleh server. Pengecekan lokasi tiruan pada Android dan radius server tidak menjamin keaslian GPS atau identitas pada foto. Tidak ada pengenalan wajah.
 - Kesalahan terstruktur menggunakan `{"message":"..."}` dengan status 401, 403, 404, 409, 413, 422, 429, 503 atau 507. Jangan menyertakan password, data kesehatan atau token dalam log.

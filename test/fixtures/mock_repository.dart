@@ -31,7 +31,9 @@ class MockRepository implements Repository {
   Future<Session> register(Json input) async =>
       throw UnsupportedError('Use server integration tests');
   @override
-  Future<String> invite() async =>
+  Future<List<Json>> hrdRequests() async => [];
+  @override
+  Future<void> reviewHrd(String id, bool approve) async =>
       throw UnsupportedError('Use server integration tests');
   @override
   Future<Json> report(String month) async {

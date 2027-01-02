@@ -26,7 +26,9 @@ APK universal memerlukan Android 7.0 (API 24) ke atas pada ARMv7, ARM64 atau x86
 
 1. Ikuti [panduan deploy](docs/DEPLOY.md) untuk menjalankan [API](docs/API.md) dengan database MySQL `hris`. Tanpa domain, kosongkan `API_URL` dan jalankan workflow backend lalu Android. Kedua workflow menggunakan alamat IP yang sama dan sertifikat khusus RHRIS. Pastikan `GET /v1/readyz` berhasil lewat HTTPS.
 2. Unduh artefak **RHRIS-Android** dari [Actions](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/build-android.yml). Pasang `RHRIS-release.apk`. Jika konfigurasi VPS belum lengkap, APK meminta server HTTPS manual dan belum memiliki sertifikat VPS. Lengkapi konfigurasi dan jalankan ulang build sebelum memakai mode IP.
-3. Ketuk **Daftar sebagai HRD**. Gunakan kode awal `HRD_REGISTER_CODE` sekali saja. HRD berikutnya membutuhkan undangan dari menu **Profil → Buat undangan HRD**, berlaku 15 menit. Simpan kode di saluran privat.
+3. Ketuk **Daftar sebagai HRD**, isi nama, NIK, email kerja dan password (10–128 karakter). Ketuk **Daftar HRD sekarang**. Permohonan berlaku tujuh hari.
+   - Untuk akun pertama, ketuk **Salin ID**. Pemilik repo membuka [Aktifkan HRD pertama](https://github.com/ramaaloysius54-wq/absensi/actions/workflows/activate-hrd.yml), memilih **Run workflow** pada `main`, lalu menempelkan ID pendaftaran miliknya di `request_id`. Setelah berhasil, masuk dengan email atau NIK dan password. Masuk saat masih menunggu akan menampilkan ID kembali.
+   - Jika HRD sudah aktif, HRD tersebut memeriksa identitas dan memilih **Setujui** atau **Tolak** di **Profil → Pendaftaran HRD**.
 4. HRD membuka **Profil → Lokasi kantor**, menentukan titik dan radius, lalu **Tambah staf** untuk menerbitkan akun karyawan. Hanya HRD yang dapat mengatur komponen gaji, menilai, dan melihat keseluruhan data tim.
 5. Karyawan masuk dengan NIK atau email. Gunakan GPS dan kamera depan untuk mencatat kehadiran. Jam server menjadi acuan dengan kalender WIB. Keluar melalui profil untuk menghapus sesi lokal dan meminta pencabutan sesi server.
 

@@ -4,8 +4,7 @@ import yaml
 import render
 
 ENV = dict(GITHUB_SHA="a"*40, GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2",
-           VPS_HOST="192.0.2.1", MYSQL_PASSWORD="test #\nonly", MYSQL_USER="api",
-           HRD_REGISTER_CODE="x"*32)
+           VPS_HOST="192.0.2.1", MYSQL_PASSWORD="test #\nonly", MYSQL_USER="api")
 
 
 class ReleaseTest(unittest.TestCase):
@@ -19,7 +18,9 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(pod["containers"][0]["readinessProbe"]["httpGet"]["scheme"],"HTTPS")
         self.assertFalse(pod["automountServiceAccountToken"])
         self.assertEqual(pod["containers"][0]["image"], "localhost/rhris-api:" + ENV["GITHUB_SHA"])
-        self.assertNotIn(ENV["HRD_REGISTER_CODE"], str(docs))
+        self.assertNotIn(ENV["MYSQL_PASSWORD"], str(docs))
+        self.assertEqual(set(render.runtime(ENV)["data"]),
+                         {"MYSQL_HOST","MYSQL_PORT","MYSQL_USER","MYSQL_PASSWORD","MYSQL_SOCKET","RHRIS_TLS","FILE_QUOTA_MB"})
 
     def test_socket_when_mysql_local(self):
         doc = list(yaml.safe_load_all(render.manifest(ENV)))[1]

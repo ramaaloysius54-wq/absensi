@@ -1,6 +1,12 @@
 import 'dart:typed_data';
 import '../models/models.dart';
 
+class PendingHrd implements Exception {
+  const PendingHrd(this.id, {required this.first});
+  final String id;
+  final bool first;
+}
+
 class Evidence {
   const Evidence(this.bytes, this.pdf);
   final Uint8List bytes;
@@ -9,7 +15,8 @@ class Evidence {
 
 abstract interface class Repository {
   Future<Session> register(Json input);
-  Future<String> invite();
+  Future<List<Json>> hrdRequests();
+  Future<void> reviewHrd(String id, bool approve);
   Future<Json> report(String month);
   Future<Session> login(String username, String password);
   Future<Workspace> load(Session session);

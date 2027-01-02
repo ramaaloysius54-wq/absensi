@@ -19,6 +19,7 @@ String? guard(bool signedIn, bool hr, String path) {
       ([
             '/hrd',
             '/office',
+            '/hrd-requests',
             '/payroll',
             '/announcements/new',
             '/shift/new',
@@ -43,6 +44,7 @@ GoRouter makeRouter(AppController a) {
       simple('/hrd', const HrdDashboard()),
       simple('/employee', const EmployeeDashboard()),
       simple('/office', const OfficePage()),
+      simple('/hrd-requests', const HrdRequestsPage()),
       simple('/kpi', const ReportPage(kpi: true)),
       simple('/reports', const ReportPage()),
       simple('/more', const MorePage()),

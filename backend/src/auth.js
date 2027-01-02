@@ -51,53 +51,98 @@ const register = z.strictObject({
   nik,
   email,
   password,
-  code: z.string().trim().min(24).max(128),
 });
 const login = z.strictObject({ username: text(190, 3), password: z.string().min(1).max(128) });
 const limited = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
-export function authentication(api, pool, env, now) {
+const review = z.strictObject({ id: z.uuid(), approve: z.boolean() });
+
+async function reviewRequest(q, reqId, approve, t) {
+  const [entry] = await q(
+    'SELECT * FROM rh_hrd_requests WHERE id=? AND expires>? FOR UPDATE',
+    [reqId, t],
+  );
+  check(entry, 'Pendaftaran sudah diproses atau kedaluwarsa.', 409);
+  if (approve) {
+    await q(
+      "INSERT INTO rh_users(id,role,nik,email,display_name,active,password_hash) VALUES(?,'hrd',?,?,?,1,?)",
+      [entry.id, entry.nik, entry.email, entry.display_name, entry.password_hash],
+    );
+    await q('UPDATE rh_state SET registered=1,revision=revision+1 WHERE id=1');
+  }
+  await q('DELETE FROM rh_hrd_requests WHERE id=?', [reqId]);
+}
+
+// Bootstrap is deliberately not an HTTP route. It is only usable before
+// the first HRD exists, even with concurrent approvals on separate pods.
+export function activateFirst(pool, requestId, t = Date.now()) {
+  z.uuid().parse(requestId);
+  return transaction(pool, async (q) => {
+    const [state] = await q('SELECT registered FROM rh_state WHERE id=1 FOR UPDATE');
+    check(!state.registered && !(await q("SELECT id FROM rh_users WHERE role='hrd' LIMIT 1")).length,
+      'HRD pertama sudah aktif. Gunakan menu Pendaftaran HRD di aplikasi.', 409);
+    await reviewRequest(q, requestId, true, t);
+  });
+}
+
+export function authentication(api, pool, now) {
   const sql = query(pool);
-  api.post('/v1/auth/register-hrd', limited, async (req) => {
+  api.post('/v1/auth/register-hrd', limited, async (req, res) => {
     const x = register.parse(req.body);
     const pw = await hash(x.password);
-    return transaction(pool, async (q) => {
+    const value = await transaction(pool, async (q) => {
       const [state] = await q('SELECT registered FROM rh_state WHERE id=1 FOR UPDATE');
-      let valid = false;
-      if (!state.registered && env.HRD_REGISTER_CODE?.length >= 24) {
-        valid = timingSafeEqual(digest(x.code), digest(env.HRD_REGISTER_CODE));
-      } else if (state.registered) {
-        const result = await q('DELETE FROM rh_invites WHERE code_hash=? AND expires>?', [
-          digest(x.code),
-          now(),
-        ]);
-        valid = result.affectedRows === 1;
-      }
-      check(valid, 'Kode HRD salah, kedaluwarsa, atau sudah digunakan.', 422);
-      const user = { id: randomUUID(), role: 'hrd' };
+      const t = now();
+      const [user] = await q('SELECT id FROM rh_users WHERE nik=? OR email=? LIMIT 1', [x.nik, x.email]);
+      check(!user, 'NIK atau email sudah terdaftar.', 409);
+      await q('DELETE FROM rh_hrd_requests WHERE expires<=?', [t]);
+      const [count] = await q('SELECT COUNT(*) AS n FROM rh_hrd_requests');
+      check(count.n < 100, 'Antrean penuh. Hubungi pengelola perusahaan.', 429);
+      const id = randomUUID();
       await q(
-        'INSERT INTO rh_users(id,role,nik,email,display_name,active,password_hash) VALUES (?,?,?,?,?,1,?)',
-        [user.id, user.role, x.nik, x.email, x.name, pw],
+        'INSERT INTO rh_hrd_requests (id,nik,email,display_name,password_hash,submitted,expires) VALUES(?,?,?,?,?,?,?)',
+        [id, x.nik, x.email, x.name, pw, t, t + 7 * dayMs],
       );
-      await q('UPDATE rh_state SET registered=1,revision=revision+1 WHERE id=1');
-      return session(q, user, now());
+      return { status: 'pending', id, first: !state.registered };
     });
+    return res.code(202).send(value);
   });
-  api.post('/v1/hrd/invite', limited, async (req) => {
-    const user = await authorize(sql, req, 'hrd', now());
-    const code = random();
-    await sql('INSERT INTO rh_invites VALUES(?,?,?)', [digest(code), user.id, now() + 900000]);
-    return { code };
+  api.get('/v1/hrd/requests', async (req) => {
+    await authorize(sql, req, 'hrd', now());
+    const items = await sql(
+      'SELECT id,nik,email,display_name AS name,submitted FROM rh_hrd_requests WHERE expires>? ORDER BY submitted DESC LIMIT 100',
+      [now()],
+    );
+    return { items };
   });
-  api.post('/v1/auth/login', limited, async (req) => {
+  api.post('/v1/hrd/requests/review', limited, async (req, res) => {
+    const input = review.parse(req.body);
+    await transaction(pool, async (q) => {
+      await authorize(q, req, 'hrd', now());
+      await q('SELECT id FROM rh_state WHERE id=1 FOR UPDATE');
+      await reviewRequest(q, input.id, input.approve, now());
+    });
+    return res.code(204).send();
+  });
+  api.post('/v1/auth/login', limited, async (req, res) => {
     const x = login.parse(req.body);
     const [u] = await sql(
       'SELECT id,role,password_hash,active FROM rh_users WHERE nik=? OR email=? LIMIT 1',
       [x.username, x.username],
     );
-    const [salt, key] = u?.password_hash.split('.') || [random(), null];
+    // A requester who knows the password can retrieve the pending receipt
+    // after closing the app, but never receives a session until approval.
+    const [waiting] = u ? [] : await sql(
+      'SELECT r.id,r.password_hash,s.registered FROM rh_hrd_requests r JOIN rh_state s ON s.id=1 WHERE (r.nik=? OR r.email=?) AND r.expires>? LIMIT 1',
+      [x.username, x.username, now()],
+    );
+    const [salt, key] = (u ?? waiting)?.password_hash.split('.') || [random(), null];
     const candidate = await derive(x.password, salt);
     const denied = 'Email/NIK atau password salah.';
-    check(u?.active && timingSafeEqual(candidate, Buffer.from(key, 'base64url')), denied, 401);
+    check(key && timingSafeEqual(candidate, Buffer.from(key, 'base64url')), denied, 401);
+    if (waiting) {
+      return res.code(202).send({ status: 'pending', id: waiting.id, first: !waiting.registered });
+    }
+    check(u?.active, denied, 401);
     return transaction(pool, async (q) => {
       const [current] = await q(
         'SELECT id FROM rh_users WHERE id=? AND active=1 AND password_hash=? FOR UPDATE',
