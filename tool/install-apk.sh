@@ -14,6 +14,12 @@ platform=$api
 gpu=swiftshader
 ram=2048
 tags=(google_apis default google_apis_playstore)
+# Prefer the dedicated test images on Android 14/15 to avoid first-run
+# launcher and account setup windows from the consumer system images.
+if (( api == 34 || api == 35 )); then
+  tags=(google_atd aosp_atd google_apis default google_apis_playstore)
+  ram=3072
+fi
 if (( api >= 37 )); then
   platform="$api.0"
   gpu=software
@@ -59,9 +65,10 @@ for attempt in 1 2 3; do
   sleep 6
 done
 profile=(--device pixel_4)
-# The API 37 ATD image has no devices.xml. A named device makes avdmanager
-# scan that optional catalog. Use generic hardware and set the display below.
-if (( api >= 37 )) && [[ ! -f "$ANDROID_HOME/${image//;/\/}/devices.xml" ]]; then
+# Some automated test images have no device catalog. In that case avoid
+# named profiles, then set the screen size directly in the generated AVD.
+if [[ ! -f "$ANDROID_HOME/${image//;/\/}/devices.xml" ]] &&
+   { (( api >= 37 )) || [[ "$image" == *'_atd;'* ]]; }; then
   profile=()
 fi
 avdmanager create avd -n "$name" -k "$image" --path "$ANDROID_AVD_HOME/$name.avd" "${profile[@]}" --force <<<no
@@ -72,10 +79,11 @@ if (( api >= 37 )); then
   grep -E "^target" "$ANDROID_AVD_HOME/$name.ini" || true
   sed -i -E '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$avd"
   printf '\ndisk.dataPartition.size=8G\n' >> "$avd"
-  if (( ${#profile[@]} == 0 )); then
-    sed -i -E '/^hw[.]lcd[.](width|height|density)[[:space:]]*=/d' "$avd"
-    printf 'hw.lcd.width=1080\nhw.lcd.height=2280\nhw.lcd.density=440\n' >> "$avd"
-  fi
+fi
+if (( ${#profile[@]} == 0 )); then
+  avd="$ANDROID_AVD_HOME/$name.avd/config.ini"
+  sed -i -E '/^hw[.]lcd[.](width|height|density)[[:space:]]*=/d' "$avd"
+  printf 'hw.lcd.width=1080\nhw.lcd.height=2280\nhw.lcd.density=440\n' >> "$avd"
 fi
 adb start-server
 emulator -avd "$name" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
@@ -130,6 +138,36 @@ launch_app() {
   "${device[@]}" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/rhris-launch.log"
   grep -q 'Status: ok' "$RUNNER_TEMP/rhris-launch.log"
 }
+# UIAutomator can omit Flutter's virtual nodes. Check the actual screen
+# in that case, only on this fresh emulator. No screenshot or OCR text
+# leaves the runner, and the foreground app must be RHRIS.
+ocr_tried=0
+login_visible() {
+  local focus words
+  focus=$(timeout 8 "${device[@]}" shell dumpsys window | grep 'mCurrentFocus=' || true)
+  if [[ "$focus" != *"$package/"* ]]; then
+    echo 'The emulator has not focused RHRIS yet.'
+    return 1
+  fi
+  if ! command -v tesseract >/dev/null; then
+    if (( ocr_tried )); then return 1; fi
+    ocr_tried=1
+    timeout 60 sudo apt-get update -qq || return 1
+    timeout 90 sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng || return 1
+  fi
+  words=$(timeout 10 "${device[@]}" exec-out screencap -p |
+    timeout 18 tesseract stdin stdout -l eng --psm 6 2>/dev/null) || return 1
+  grep -Eiq 'Selamat[[:space:]]+datang' <<<"$words" || return 1
+  grep -Eiq 'Email atau NIK|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$words" || return 1
+  echo "Login heading and form confirmed on the displayed Android $release screen."
+}
+login_nodes() {
+  local xml="/sdcard/rhris-$pass-$attempt.xml" ui
+  timeout 12 "${device[@]}" shell uiautomator dump "$xml" >/dev/null || return 1
+  ui=$(timeout 6 "${device[@]}" exec-out cat "$xml") || return 1
+  grep -Fq "package=\"$package\"" <<<"$ui" &&
+    grep -Eq 'Selamat datang|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$ui"
+}
 # Startup status alone is not evidence of a Flutter frame. The first use of
 # UIAutomator on a new AVD can attach before Flutter exposes its semantics.
 # Retry one cold start only for a live process with no readable login text.
@@ -149,12 +187,7 @@ for pass in 1 2; do
       prepare_display
       launch_app
     fi
-    # A separate path prevents reuse of a stale hierarchy after a failed dump.
-    xml="/sdcard/rhris-$pass-$attempt.xml"
-    timeout 12 "${device[@]}" shell uiautomator dump "$xml" >/dev/null || continue
-    ui=$(timeout 6 "${device[@]}" exec-out cat "$xml") || continue
-    if grep -Fq "package=\"$package\"" <<<"$ui" &&
-       grep -Eq 'Selamat datang|Daftar sebagai HRD|Masuk untuk mengakses' <<<"$ui"; then
+    if login_nodes || { (( attempt == 3 || attempt == 10 )) && login_visible; }; then
       echo "Android $release API $api fresh install and Flutter login screen verified."
       "${device[@]}" install -r --no-streaming "$apk"
       (cd "$(dirname "$apk")" && sha256sum -c SHA256SUMS)
@@ -163,9 +196,9 @@ for pass in 1 2; do
     fi
     if (( attempt == 1 || attempt == 12 )); then
       echo "Waiting for Flutter login on API $api (launch $pass, attempt $attempt)"
-      timeout 6 "${device[@]}" shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+      timeout 6 "${device[@]}" shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
     fi
   done
 done
-echo '::error::The login screen did not appear in the accessibility tree.'
+echo '::error::The login screen could not be verified through UIAutomator or the displayed screen.'
 exit 1
